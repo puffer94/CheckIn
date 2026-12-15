@@ -4,6 +4,12 @@ An Android app that reminds you to check in and out of work, Monday to Friday.
 It nags until you register: the reminder notification can't be swiped away, and only goes
 once you tap it and record your time in the app.
 
+## Download
+
+Get the latest APK from the [Releases page](https://github.com/puffer94/CheckIn/releases/latest),
+copy it to your phone and open it (allow *Install unknown apps* when asked). Requires Android 8.0 or newer.
+Then follow [Making sure reminders arrive](#making-sure-reminders-arrive).
+
 ## What it does
 
 ### Check-in
@@ -120,3 +126,7 @@ existing copy keeps your history, as long as the APK is built on the same PC (sa
 5. Don't *Force stop* the app: that cancels its alarms until you open it again.
 
 A pending reminder shows as the alarm-clock icon in the status bar.
+
+## License
+
+[MIT](LICENSE): free to use, copy, change and share.
