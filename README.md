@@ -1,0 +1,122 @@
+# CheckIn
+
+An Android app that reminds you to check in and out of work, Monday to Friday.
+It nags until you register: the reminder notification can't be swiped away, and only goes
+once you tap it and record your time in the app.
+
+## What it does
+
+### Check-in
+
+| | Until Fri 25 Dec 2026 | From Mon 28 Dec 2026 |
+|---|---|---|
+| Earliest check-in | 6:45 | 6:50 |
+| Check-in window | 7:00 – 10:00 | 7:00 – 10:00 |
+| Shift length | 9h 36m | 9h 12m |
+| Latest checkout | 15 min after checkout time | 10 min after checkout time |
+
+- Reminders ring at **7:00, 8:00, 8:30, 9:00, 9:30, 9:45 and 9:55**.
+- Checking in before 7:00 is allowed from the earliest check-in time, but the shift is
+  **counted from 7:00**. Before that the check-in button is disabled.
+- The notification counts down to 10:00. After 10:00 it stays up ("You haven't checked in")
+  and you can still register your time.
+
+### Checkout
+
+- Checkout time = check-in time (or 7:00, if earlier) + the shift length for that date.
+  Example: check in at 8:00 on 28 Dec → checkout 17:12, latest 17:22.
+- Reminders ring **30, 15 and 5 minutes before** checkout, **at** checkout time and
+  **5 minutes after**.
+- After the checkout time the notification counts down to the latest checkout; past that it
+  shows "Past latest checkout". It disappears once you register your checkout.
+
+### Days off
+
+- **Not working today**: a button on the 7:00 notification and in the app. No more reminders
+  that day; "I'm working today after all" undoes it.
+- **Add days off…**: pick a date range for a vacation or permit. Weekends in the range are left
+  out; consecutive days show as one line, and Remove brings the reminders back.
+- Checking in on a day off cancels it and checkout reminders run as usual.
+
+### In the app
+
+- Big countdown for the current step, buttons to check in/out now or at another time,
+  change or undo a check-in.
+- Next reminder time, a history of recent days (with hours worked), and a warning card if
+  notifications, exact alarms or battery settings could stop reminders.
+- The ⓘ button next to the title shows the schedule rules.
+
+### Notifications
+
+- One notification at a time, re-posted silently if swiped away and kept by "Clear all".
+- On **Android 16+** it is a Live Update: a status-bar chip ("Check in" / "Check out") and a
+  segmented progress bar with a dot per reminder: indigo → amber from 9:00 → red from 9:45 for
+  check-in; green → amber for the last 30 min → red during the tolerance for checkout.
+  Older Android shows a plain progress bar.
+- Reminder times ring and vibrate (channel *Reminders*); refreshes in between are silent
+  (channel *Pending check-in/out*).
+
+## How it works
+
+All the rules live in one pure-Kotlin file, so they are easy to change and unit-test.
+
+| File | Role |
+|---|---|
+| `Schedule.kt` | The rules: windows, reminder times, shift lengths, tolerances, the date they change. Computes the current **phase** of the day and the **next reminder**. No Android code. |
+| `Store.kt` | One SharedPreferences entry per day, keyed by date: check-in time, checkout time and a day-off flag. |
+| `Reminders.kt` | Refresh: works out the phase, shows/clears the notification, schedules the next alarm. Also the receivers for alarms, swipes, the day-off action, reboots and clock changes. |
+| `Notifications.kt` | Builds the countdown notifications (Live Update / progress style). |
+| `MainActivity.kt` | The Compose screen. |
+| `Format.kt` | Time and duration formatting. |
+
+**Phases** of a day: `Off` (weekend), `DayOff`, `BeforeWindow`, `AwaitingCheckIn`,
+`Working`, `CheckOutDue` (from 30 min before checkout until you check out), `Done`.
+
+**One alarm at a time.** After every change (reminder fired, check-in, app opened, reboot,
+clock change) the app recomputes the phase and sets a single exact alarm-clock alarm for the
+next reminder; that alarm does the same when it fires. Alarm-clock alarms go off on time
+even in Doze. A second, non-waking alarm refreshes the progress bar every 5 minutes, only
+while the screen is on.
+
+**Edge cases handled**
+
+- A forgotten checkout is dropped when the next day's check-in opens.
+- An alarm that arrives early because the clock was moved back is ignored.
+- Reminders return after any length of vacation (the next reminder is searched up to a year ahead).
+- Registered times are whole minutes, so reminders land on the minute shown.
+
+### Changing the schedule
+
+Edit the constants at the top of `object Schedule` in `Schedule.kt`
+(`CHECK_IN_REMINDERS`, `WINDOW_START`/`WINDOW_END`, `OLD_SHIFT`/`NEW_SHIFT`,
+`NEW_SHIFT_FROM`, `OLD_TOLERANCE`/`NEW_TOLERANCE`, `CHECK_OUT_REMINDERS`), then add or
+update a test in `app/src/test/.../ScheduleTest.kt`.
+
+## Build and install
+
+Requirements: Android Studio (its bundled JDK) and the Android SDK. Android 8.0+ phone.
+
+```powershell
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+.\gradlew testDebugUnitTest assembleDebug
+```
+
+The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. With USB debugging on:
+
+```powershell
+& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" install -r app\build\outputs\apk\debug\app-debug.apk
+```
+
+Or copy the APK to the phone and open it (allow *Install unknown apps*). Reinstalling over an
+existing copy keeps your history, as long as the APK is built on the same PC (same debug key).
+
+## Making sure reminders arrive
+
+1. Allow notifications when asked, and keep the *Reminders* category on.
+2. **Settings → Apps → CheckIn → Battery → Unrestricted.** On Samsung also remove it from
+   sleeping apps; on Xiaomi turn on Autostart and lock it in recents.
+3. Android 12 only: allow *Alarms & reminders* for CheckIn.
+4. Add CheckIn as a Do Not Disturb exception if you use DND in the morning.
+5. Don't *Force stop* the app: that cancels its alarms until you open it again.
+
+A pending reminder shows as the alarm-clock icon in the status bar.
