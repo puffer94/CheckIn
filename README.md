@@ -1,6 +1,8 @@
 # CheckIn
 
 An Android app that reminds you to check in and out of work, Monday to Friday.
+There is also an iPhone version with the same rules: see [iosApp/README.md](iosApp/README.md)
+for how to build and install it from a Mac with Xcode.
 It nags until you register: the reminder notification can't be swiped away, and only goes
 once you tap it and record your time in the app.
 
@@ -64,11 +66,15 @@ Then follow [Making sure reminders arrive](#making-sure-reminders-arrive).
 
 ## How it works
 
-All the rules live in one pure-Kotlin file, so they are easy to change and unit-test.
+All the rules live in one pure-Kotlin file, `shared/src/commonMain/.../Schedule.kt`, in the
+Kotlin Multiplatform module `shared`, so they are easy to change and unit-test, and the
+Android and iPhone apps follow exactly the same rules.
 
 | File | Role |
 |---|---|
-| `Schedule.kt` | The rules: windows, reminder times, shift lengths, tolerances, the date they change. Computes the current **phase** of the day and the **next reminder**. No Android code. |
+| `shared/…/Schedule.kt` | The rules: windows, reminder times, shift lengths, tolerances, the date they change. Computes the current **phase** of the day and the **next reminder**. No platform code; used by both apps. |
+| `shared/…/Tracker.kt` | What the iPhone app calls: registering times, days off, history, and which notifications to schedule. |
+| `app/…/Schedule.kt` | Hands the shared rules to the Android code in `java.time` types. |
 | `Store.kt` | One SharedPreferences entry per day, keyed by date: check-in time, checkout time and a day-off flag. |
 | `Reminders.kt` | Refresh: works out the phase, shows/clears the notification, schedules the next alarm. Also the receivers for alarms, swipes, the day-off action, reboots and clock changes. |
 | `Notifications.kt` | Builds the countdown notifications (Live Update / progress style). |
@@ -93,10 +99,11 @@ while the screen is on.
 
 ### Changing the schedule
 
-Edit the constants at the top of `object Schedule` in `Schedule.kt`
+Edit the constants at the top of `object Schedule` in `shared/src/commonMain/.../Schedule.kt`
 (`CHECK_IN_REMINDERS`, `WINDOW_START`/`WINDOW_END`, `OLD_SHIFT`/`NEW_SHIFT`,
 `NEW_SHIFT_FROM`, `OLD_TOLERANCE`/`NEW_TOLERANCE`, `CHECK_OUT_REMINDERS`), then add or
-update a test in `app/src/test/.../ScheduleTest.kt`.
+update a test in `shared/src/commonTest/.../ScheduleTest.kt`. Both apps pick up the change
+the next time they are built.
 
 ## Build and install
 
@@ -104,7 +111,7 @@ Requirements: Android Studio (its bundled JDK) and the Android SDK. Android 8.0+
 
 ```powershell
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
-.\gradlew testDebugUnitTest assembleDebug
+.\gradlew :shared:jvmTest testDebugUnitTest assembleDebug
 ```
 
 The APK is written to `app/build/outputs/apk/debug/app-debug.apk`. With USB debugging on:

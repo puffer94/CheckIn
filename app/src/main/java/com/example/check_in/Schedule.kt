@@ -1,10 +1,18 @@
 package com.example.check_in
 
-import java.time.DayOfWeek
+import kotlinx.datetime.toJavaLocalDate
+import kotlinx.datetime.toJavaLocalDateTime
+import kotlinx.datetime.toJavaLocalTime
+import kotlinx.datetime.toKotlinLocalDate
+import kotlinx.datetime.toKotlinLocalDateTime
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import kotlin.time.toJavaDuration
+import com.example.check_in.shared.DayRecord as SharedRecord
+import com.example.check_in.shared.Phase as SharedPhase
+import com.example.check_in.shared.Schedule as Rules
 
 /**
  * One work day: when the user checked in and out, keyed by the date of the check-in.
@@ -48,116 +56,76 @@ sealed interface Phase {
     data class Done(val checkIn: LocalDateTime, val checkOut: LocalDateTime) : Phase
 }
 
-/** The rules for when reminders go off. Pure logic, no Android, so it can be unit tested. */
+/**
+ * The rules for when reminders go off. They live in the shared module (shared/src/commonMain,
+ * also used by the iPhone app); this object hands them to the Android code in java.time types,
+ * so the rest of the app is unchanged.
+ */
 object Schedule {
-    val WINDOW_START: LocalTime = LocalTime.of(7, 0)
-    val WINDOW_END: LocalTime = LocalTime.of(10, 0)
+    val WINDOW_START: LocalTime = Rules.WINDOW_START.toJavaLocalTime()
+    val WINDOW_END: LocalTime = Rules.WINDOW_END.toJavaLocalTime()
 
-    val CHECK_IN_REMINDERS: List<LocalTime> = listOf(
-        LocalTime.of(7, 0),
-        LocalTime.of(8, 0),
-        LocalTime.of(8, 30),
-        LocalTime.of(9, 0),
-        LocalTime.of(9, 30),
-        LocalTime.of(9, 45),
-        LocalTime.of(9, 55),
-    )
+    val CHECK_IN_REMINDERS: List<LocalTime> = Rules.CHECK_IN_REMINDERS.map { it.toJavaLocalTime() }
 
     /** Shift length up to Sunday 27 December 2026. */
-    val OLD_SHIFT: Duration = Duration.ofHours(9).plusMinutes(36)
+    val OLD_SHIFT: Duration = Rules.OLD_SHIFT.toJavaDuration()
 
     /** Shift length from Monday 28 December 2026 on. */
-    val NEW_SHIFT: Duration = Duration.ofHours(9).plusMinutes(12)
-    val NEW_SHIFT_FROM: LocalDate = LocalDate.of(2026, 12, 28)
+    val NEW_SHIFT: Duration = Rules.NEW_SHIFT.toJavaDuration()
+    val NEW_SHIFT_FROM: LocalDate = Rules.NEW_SHIFT_FROM.toJavaLocalDate()
 
-    /**
-     * The tolerance works both ways: how early before 7:00 a check-in is allowed, and how long
-     * after the checkout time a checkout still counts. 15 minutes now, 10 with the new shift.
-     */
-    val OLD_TOLERANCE: Duration = Duration.ofMinutes(15)
-    val NEW_TOLERANCE: Duration = Duration.ofMinutes(10)
+    val OLD_TOLERANCE: Duration = Rules.OLD_TOLERANCE.toJavaDuration()
+    val NEW_TOLERANCE: Duration = Rules.NEW_TOLERANCE.toJavaDuration()
 
-    fun toleranceFor(date: LocalDate): Duration = if (date < NEW_SHIFT_FROM) OLD_TOLERANCE else NEW_TOLERANCE
+    fun toleranceFor(date: LocalDate): Duration = Rules.toleranceFor(date.toKotlinLocalDate()).toJavaDuration()
 
-    fun shiftFor(date: LocalDate): Duration = if (date < NEW_SHIFT_FROM) OLD_SHIFT else NEW_SHIFT
+    fun shiftFor(date: LocalDate): Duration = Rules.shiftFor(date.toKotlinLocalDate()).toJavaDuration()
 
     /** Relative to the mandatory checkout time. */
-    val CHECK_OUT_REMINDERS: List<Duration> = listOf(-30L, -15L, -5L, 0L, 5L).map(Duration::ofMinutes)
+    val CHECK_OUT_REMINDERS: List<Duration> = Rules.CHECK_OUT_REMINDERS.map { it.toJavaDuration() }
 
-    private val CHECK_OUT_LEAD: Duration = Duration.ofMinutes(30)
+    fun isWorkday(date: LocalDate): Boolean = Rules.isWorkday(date.toKotlinLocalDate())
 
-    fun isWorkday(date: LocalDate): Boolean =
-        date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY
-
-    /** The shift is counted from 7:00 even when the check-in was earlier (6:50 at the earliest). */
     fun shiftStart(checkIn: LocalDateTime): LocalDateTime =
-        maxOf(checkIn, checkIn.toLocalDate().atTime(WINDOW_START))
+        Rules.shiftStart(checkIn.toKotlinLocalDateTime()).toJavaLocalDateTime()
 
     fun dueTime(checkIn: LocalDateTime): LocalDateTime =
-        shiftStart(checkIn).plus(shiftFor(checkIn.toLocalDate()))
+        Rules.dueTime(checkIn.toKotlinLocalDateTime()).toJavaLocalDateTime()
 
     fun latestCheckOut(checkIn: LocalDateTime): LocalDateTime =
-        dueTime(checkIn).plus(toleranceFor(checkIn.toLocalDate()))
+        Rules.latestCheckOut(checkIn.toKotlinLocalDateTime()).toJavaLocalDateTime()
 
-    /** No check-in can be registered before this (6:45, or 6:50 from 28 December), though reminders start at 7:00. */
-    fun earliestCheckIn(date: LocalDate): LocalDateTime = date.atTime(WINDOW_START).minus(toleranceFor(date))
+    fun earliestCheckIn(date: LocalDate): LocalDateTime =
+        Rules.earliestCheckIn(date.toKotlinLocalDate()).toJavaLocalDateTime()
 
-    fun canCheckInAt(at: LocalDateTime): Boolean = at >= earliestCheckIn(at.toLocalDate())
+    fun canCheckInAt(at: LocalDateTime): Boolean = Rules.canCheckInAt(at.toKotlinLocalDateTime())
 
-    /**
-     * The shift still waiting for a checkout: today's, or yesterday's if it ran past midnight.
-     * An open shift from yesterday is given up once today's check-in opens.
-     */
-    fun openShift(now: LocalDateTime, recordOf: (LocalDate) -> DayRecord?): DayRecord? {
-        val today = now.toLocalDate()
-        recordOf(today)?.let { if (it.isOpen) return it }
-        val yesterday = recordOf(today.minusDays(1))
-        return yesterday?.takeIf { it.isOpen && now < earliestCheckIn(today) }
-    }
+    fun openShift(now: LocalDateTime, recordOf: (LocalDate) -> DayRecord?): DayRecord? =
+        Rules.openShift(now.toKotlinLocalDateTime(), recordOf.shared())?.android()
 
-    fun phase(now: LocalDateTime, recordOf: (LocalDate) -> DayRecord?): Phase {
-        openShift(now, recordOf)?.let { shift ->
-            val checkIn = shift.checkIn!!
-            val due = dueTime(checkIn)
-            return if (now < due.minus(CHECK_OUT_LEAD)) Phase.Working(checkIn, due)
-            else Phase.CheckOutDue(checkIn, due)
+    fun phase(now: LocalDateTime, recordOf: (LocalDate) -> DayRecord?): Phase =
+        when (val p = Rules.phase(now.toKotlinLocalDateTime(), recordOf.shared())) {
+            SharedPhase.Off -> Phase.Off
+            SharedPhase.DayOff -> Phase.DayOff
+            is SharedPhase.BeforeWindow -> Phase.BeforeWindow(p.opensAt.toJavaLocalDateTime())
+            is SharedPhase.AwaitingCheckIn -> Phase.AwaitingCheckIn(p.deadline.toJavaLocalDateTime())
+            is SharedPhase.Working -> Phase.Working(p.checkIn.toJavaLocalDateTime(), p.due.toJavaLocalDateTime())
+            is SharedPhase.CheckOutDue -> Phase.CheckOutDue(p.checkIn.toJavaLocalDateTime(), p.due.toJavaLocalDateTime())
+            is SharedPhase.Done -> Phase.Done(p.checkIn.toJavaLocalDateTime(), p.checkOut.toJavaLocalDateTime())
         }
-        val today = now.toLocalDate()
-        val record = recordOf(today)
-        if (record?.checkIn != null && record.checkOut != null) {
-            return Phase.Done(record.checkIn, record.checkOut)
-        }
-        if (record?.isSkipped == true) return Phase.DayOff
-        if (!isWorkday(today)) return Phase.Off
-        if (now.toLocalTime() < WINDOW_START) return Phase.BeforeWindow(today.atTime(WINDOW_START))
-        return Phase.AwaitingCheckIn(today.atTime(WINDOW_END))
-    }
 
-    /**
-     * The first reminder strictly after [now], or null if there is none within a year.
-     * Looks as far ahead as it takes, so a long vacation doesn't stop the reminders coming back.
-     */
-    fun nextReminder(now: LocalDateTime, recordOf: (LocalDate) -> DayRecord?): LocalDateTime? {
-        val today = now.toLocalDate()
-        var best: LocalDateTime? = null
-        for (offset in -1L..366L) {
-            val date = today.plusDays(offset)
-            // A day's reminders never start before that day, so nothing later can beat [best].
-            if (best != null && date.atStartOfDay() > best) break
-            val record = recordOf(date)
-            val times = when {
-                record != null && record.isOpen -> {
-                    val due = dueTime(record.checkIn!!)
-                    val givenUpAt = earliestCheckIn(date.plusDays(1))
-                    CHECK_OUT_REMINDERS.map { due.plus(it) }.filter { it < givenUpAt }
-                }
-                record?.checkIn != null -> emptyList() // done for that day
-                record?.isSkipped == true -> emptyList() // day off
-                offset >= 0 && isWorkday(date) -> CHECK_IN_REMINDERS.map { date.atTime(it) }
-                else -> emptyList()
-            }
-            times.filter { it > now }.minOrNull()?.let { if (best == null || it < best!!) best = it }
-        }
-        return best
-    }
+    /** The first reminder strictly after [now], or null if there is none within a year. */
+    fun nextReminder(now: LocalDateTime, recordOf: (LocalDate) -> DayRecord?): LocalDateTime? =
+        Rules.nextReminder(now.toKotlinLocalDateTime(), recordOf.shared())?.toJavaLocalDateTime()
+
+    private fun ((LocalDate) -> DayRecord?).shared(): (kotlinx.datetime.LocalDate) -> SharedRecord? =
+        { date -> this(date.toJavaLocalDate())?.shared() }
+
+    private fun DayRecord.shared() = SharedRecord(
+        date.toKotlinLocalDate(), checkIn?.toKotlinLocalDateTime(), checkOut?.toKotlinLocalDateTime(), dayOff,
+    )
+
+    private fun SharedRecord.android() = DayRecord(
+        date.toJavaLocalDate(), checkIn?.toJavaLocalDateTime(), checkOut?.toJavaLocalDateTime(), dayOff,
+    )
 }
