@@ -10,3 +10,6 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+# kotlinx-datetime (used by the shared schedule rules) has optional kotlinx-serialization
+# support that this app doesn't use.
+-dontwarn kotlinx.serialization.**

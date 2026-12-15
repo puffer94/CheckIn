@@ -23,5 +23,8 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "Check-in"
-include(":app")
+include(":shared")
+// The Xcode build passes -PiosOnly, so a Mac without the Android SDK can still build the
+// shared framework for the iPhone app.
+if (!providers.gradleProperty("iosOnly").isPresent) include(":app")
  
