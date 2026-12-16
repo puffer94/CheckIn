@@ -34,12 +34,12 @@ sealed interface Phase {
     /** Workday, not checked in yet. [deadline] is the end of the tolerance window. */
     data class AwaitingCheckIn(val deadline: LocalDateTime) : Phase
 
-    /** Checked in, more than 30 minutes left in the shift. */
+    /** Checked in, before the checkout notification goes up (30 min before checkout by default). */
     data class Working(val checkIn: LocalDateTime, val due: LocalDateTime) : Phase {
         val latest: LocalDateTime get() = Schedule.latestCheckOut(checkIn)
     }
 
-    /** Checked in, 30 minutes or less left (or past due): checkout notification is up. */
+    /** Checked in, checkout notification is up: from the earliest checkout reminder on. */
     data class CheckOutDue(val checkIn: LocalDateTime, val due: LocalDateTime) : Phase {
         val latest: LocalDateTime get() = Schedule.latestCheckOut(checkIn)
     }
@@ -48,11 +48,35 @@ sealed interface Phase {
     data class Done(val checkIn: LocalDateTime, val checkOut: LocalDateTime) : Phase
 }
 
+/**
+ * The reminders that are switched on. The user picks them on the Reminders screen;
+ * [DEFAULT] is the original schedule, which Reset brings back.
+ */
+data class ReminderTimes(
+    /** Times of day, between 7:00 and 10:00. */
+    val checkIn: List<LocalTime>,
+    /** Relative to the checkout time: negative is before, positive after. */
+    val checkOut: List<Duration>,
+) {
+    /**
+     * How long before the checkout time the checkout notification goes up: at the earliest
+     * checkout reminder, and never later than 30 minutes before.
+     */
+    val checkOutLead: Duration
+        get() = maxOf(MIN_LEAD, checkOut.minOrNull()?.negated() ?: Duration.ZERO)
+
+    companion object {
+        private val MIN_LEAD: Duration = Duration.ofMinutes(30)
+        val DEFAULT = ReminderTimes(Schedule.CHECK_IN_REMINDERS, Schedule.CHECK_OUT_REMINDERS)
+    }
+}
+
 /** The rules for when reminders go off. Pure logic, no Android, so it can be unit tested. */
 object Schedule {
     val WINDOW_START: LocalTime = LocalTime.of(7, 0)
     val WINDOW_END: LocalTime = LocalTime.of(10, 0)
 
+    /** Default check-in reminders. */
     val CHECK_IN_REMINDERS: List<LocalTime> = listOf(
         LocalTime.of(7, 0),
         LocalTime.of(8, 0),
@@ -81,10 +105,11 @@ object Schedule {
 
     fun shiftFor(date: LocalDate): Duration = if (date < NEW_SHIFT_FROM) OLD_SHIFT else NEW_SHIFT
 
-    /** Relative to the mandatory checkout time. */
+    /** Default checkout reminders, relative to the checkout time. */
     val CHECK_OUT_REMINDERS: List<Duration> = listOf(-30L, -15L, -5L, 0L, 5L).map(Duration::ofMinutes)
 
-    private val CHECK_OUT_LEAD: Duration = Duration.ofMinutes(30)
+    /** Range the user can pick checkout reminders in, in minutes around the checkout time. */
+    val CHECK_OUT_RANGE: IntRange = -60..30
 
     fun isWorkday(date: LocalDate): Boolean =
         date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY
@@ -115,11 +140,15 @@ object Schedule {
         return yesterday?.takeIf { it.isOpen && now < earliestCheckIn(today) }
     }
 
-    fun phase(now: LocalDateTime, recordOf: (LocalDate) -> DayRecord?): Phase {
+    fun phase(
+        now: LocalDateTime,
+        recordOf: (LocalDate) -> DayRecord?,
+        times: ReminderTimes = ReminderTimes.DEFAULT,
+    ): Phase {
         openShift(now, recordOf)?.let { shift ->
             val checkIn = shift.checkIn!!
             val due = dueTime(checkIn)
-            return if (now < due.minus(CHECK_OUT_LEAD)) Phase.Working(checkIn, due)
+            return if (now < due.minus(times.checkOutLead)) Phase.Working(checkIn, due)
             else Phase.CheckOutDue(checkIn, due)
         }
         val today = now.toLocalDate()
@@ -137,7 +166,11 @@ object Schedule {
      * The first reminder strictly after [now], or null if there is none within a year.
      * Looks as far ahead as it takes, so a long vacation doesn't stop the reminders coming back.
      */
-    fun nextReminder(now: LocalDateTime, recordOf: (LocalDate) -> DayRecord?): LocalDateTime? {
+    fun nextReminder(
+        now: LocalDateTime,
+        recordOf: (LocalDate) -> DayRecord?,
+        times: ReminderTimes = ReminderTimes.DEFAULT,
+    ): LocalDateTime? {
         val today = now.toLocalDate()
         var best: LocalDateTime? = null
         for (offset in -1L..366L) {
@@ -149,11 +182,11 @@ object Schedule {
                 record != null && record.isOpen -> {
                     val due = dueTime(record.checkIn!!)
                     val givenUpAt = earliestCheckIn(date.plusDays(1))
-                    CHECK_OUT_REMINDERS.map { due.plus(it) }.filter { it < givenUpAt }
+                    times.checkOut.map { due.plus(it) }.filter { it < givenUpAt }
                 }
                 record?.checkIn != null -> emptyList() // done for that day
                 record?.isSkipped == true -> emptyList() // day off
-                offset >= 0 && isWorkday(date) -> CHECK_IN_REMINDERS.map { date.atTime(it) }
+                offset >= 0 && isWorkday(date) -> times.checkIn.map { date.atTime(it) }
                 else -> emptyList()
             }
             times.filter { it > now }.minOrNull()?.let { if (best == null || it < best!!) best = it }

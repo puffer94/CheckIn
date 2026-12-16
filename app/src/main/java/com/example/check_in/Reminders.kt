@@ -34,9 +34,10 @@ object Reminders {
         // the clock (the clock was moved back) is stale: go by the clock and reschedule.
         val now = if (firedFor != null && firedFor > clock && firedFor <= clock.plusMinutes(1)) firedFor else clock
         val ring = alert && (firedFor == null || firedFor <= clock.plusMinutes(1))
-        val phase = Schedule.phase(now, store::get)
-        val next = Schedule.nextReminder(now, store::get)
-        Notifications.show(context, phase, now, next, ring)
+        val times = ReminderSettings(context).times()
+        val phase = Schedule.phase(now, store::get, times)
+        val next = Schedule.nextReminder(now, store::get, times)
+        Notifications.show(context, phase, now, next, ring, times)
         schedule(context, next)
         scheduleTick(context, if (Notifications.isShown(phase)) now.plusMinutes(5) else null)
     }

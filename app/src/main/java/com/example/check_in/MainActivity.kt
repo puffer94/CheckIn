@@ -49,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,8 +88,20 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             CheckinTheme {
+                var showingReminders by rememberSaveable { mutableStateOf(false) }
                 Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
-                    CheckInScreen(resumeTick, Modifier.padding(padding))
+                    if (showingReminders) {
+                        RemindersScreen(
+                            onBack = { showingReminders = false; resumeTick++ },
+                            modifier = Modifier.padding(padding),
+                        )
+                    } else {
+                        CheckInScreen(
+                            resumeTick,
+                            onOpenReminders = { showingReminders = true },
+                            modifier = Modifier.padding(padding),
+                        )
+                    }
                 }
             }
         }
@@ -112,7 +125,7 @@ private fun batteryUnrestricted(context: Context) =
 /** Registered times are whole minutes, so reminders land on the minute shown on screen. */
 private fun thisMinute(): LocalDateTime = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
 
-private fun pickTime(context: Context, initial: LocalTime, onPicked: (LocalTime) -> Unit) {
+internal fun pickTime(context: Context, initial: LocalTime, onPicked: (LocalTime) -> Unit) {
     TimePickerDialog(
         context,
         { _, hour, minute -> onPicked(LocalTime.of(hour, minute)) },
@@ -121,7 +134,7 @@ private fun pickTime(context: Context, initial: LocalTime, onPicked: (LocalTime)
 }
 
 @Composable
-fun CheckInScreen(resumeTick: Int, modifier: Modifier = Modifier) {
+fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val store = remember { Store(context) }
     var version by remember { mutableIntStateOf(0) }
@@ -133,8 +146,9 @@ fun CheckInScreen(resumeTick: Int, modifier: Modifier = Modifier) {
             delay(1000)
         }
     }
-    val phase = Schedule.phase(now, byDate::get)
-    val next = Schedule.nextReminder(now, byDate::get)
+    val times = remember(resumeTick) { ReminderSettings(context).times() }
+    val phase = Schedule.phase(now, byDate::get, times)
+    val next = Schedule.nextReminder(now, byDate::get, times)
 
     fun changed() {
         Reminders.refresh(context, alert = false)
@@ -206,11 +220,14 @@ fun CheckInScreen(resumeTick: Int, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         var showingInfo by remember { mutableStateOf(false) }
-        if (showingInfo) ScheduleInfoDialog(onDismiss = { showingInfo = false })
+        if (showingInfo) ScheduleInfoDialog(times, onDismiss = { showingInfo = false })
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("CheckIn", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(formatDay(now), style = MaterialTheme.typography.bodyLarge)
+            }
+            IconButton(onClick = onOpenReminders) {
+                Icon(painterResource(R.drawable.ic_reminders), contentDescription = "Reminder times")
             }
             IconButton(onClick = { showingInfo = true }) {
                 Icon(painterResource(R.drawable.ic_info), contentDescription = "Schedule information")
@@ -423,7 +440,7 @@ private fun SetupWarnings(context: Context, resumeTick: Int) {
 
 /** The rules the reminders follow, behind the ⓘ button next to the title. */
 @Composable
-private fun ScheduleInfoDialog(onDismiss: () -> Unit) {
+private fun ScheduleInfoDialog(times: ReminderTimes, onDismiss: () -> Unit) {
     val today = LocalDateTime.now().toLocalDate()
     val changeDay = formatShortDay(Schedule.NEW_SHIFT_FROM.atStartOfDay())
     val changing = today < Schedule.NEW_SHIFT_FROM
@@ -440,7 +457,7 @@ private fun ScheduleInfoDialog(onDismiss: () -> Unit) {
                     "Check-in",
                     "Window 07:00 – 10:00. Earliest check-in " +
                         "${formatTime(Schedule.earliestCheckIn(today))}; the shift is counted from 07:00.",
-                    "Reminders at " + Schedule.CHECK_IN_REMINDERS.joinToString(", ") + ".",
+                    "Reminders at " + times.checkIn.joinToString(", ") { formatTimeOfDay(it) } + ".",
                 )
                 InfoSection(
                     "Shift",
@@ -453,12 +470,18 @@ private fun ScheduleInfoDialog(onDismiss: () -> Unit) {
                         (if (changing) " (${Schedule.NEW_TOLERANCE.toMinutes()} min from $changeDay, " +
                             "with earliest check-in ${formatTime(Schedule.earliestCheckIn(Schedule.NEW_SHIFT_FROM))})."
                         else "."),
-                    "Reminders 30, 15 and 5 min before, at checkout time, and 5 min after.",
+                    "Reminders " + times.checkOut.joinToString(", ") {
+                        reminderOffsetLabel(it.toMinutes().toInt()).lowercase()
+                    } + ".",
                 )
                 InfoSection(
                     "Days off",
-                    "Tap \"Not working today\" on the 7:00 reminder or in the app, " +
+                    "Tap \"Not working today\" on the check-in reminder or in the app, " +
                         "or plan vacations under Days off. No reminders on those days.",
+                )
+                InfoSection(
+                    "Your reminders",
+                    "Change the times with the bell button next to the title.",
                 )
             }
         },

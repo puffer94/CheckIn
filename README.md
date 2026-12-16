@@ -21,7 +21,8 @@ Then follow [Making sure reminders arrive](#making-sure-reminders-arrive).
 | Shift length | 9h 36m | 9h 12m |
 | Latest checkout | 15 min after checkout time | 10 min after checkout time |
 
-- Reminders ring at **7:00, 8:00, 8:30, 9:00, 9:30, 9:45 and 9:55**.
+- By default reminders ring at **7:00, 8:00, 8:30, 9:00, 9:30, 9:45 and 9:55**
+  (you can change them, see [Your reminder times](#your-reminder-times)).
 - Checking in before 7:00 is allowed from the earliest check-in time, but the shift is
   **counted from 7:00**. Before that the check-in button is disabled.
 - The notification counts down to 10:00. After 10:00 it stays up ("You haven't checked in")
@@ -31,18 +32,31 @@ Then follow [Making sure reminders arrive](#making-sure-reminders-arrive).
 
 - Checkout time = check-in time (or 7:00, if earlier) + the shift length for that date.
   Example: check in at 8:00 on 28 Dec → checkout 17:12, latest 17:22.
-- Reminders ring **30, 15 and 5 minutes before** checkout, **at** checkout time and
-  **5 minutes after**.
+- By default reminders ring **30, 15 and 5 minutes before** checkout, **at** checkout time
+  and **5 minutes after**.
 - After the checkout time the notification counts down to the latest checkout; past that it
   shows "Past latest checkout". It disappears once you register your checkout.
 
 ### Days off
 
-- **Not working today**: a button on the 7:00 notification and in the app. No more reminders
+- **Not working today**: a button on the check-in notification and in the app. No more reminders
   that day; "I'm working today after all" undoes it.
 - **Add days off…**: pick a date range for a vacation or permit. Weekends in the range are left
   out; consecutive days show as one line, and Remove brings the reminders back.
 - Checking in on a day off cancels it and checkout reminders run as usual.
+
+### Your reminder times
+
+The bell button next to the title opens the **Reminders** screen:
+
+- Switch any reminder on or off, remove it, or add your own. Check-in reminders can be any
+  time from 7:00 to 10:00; checkout reminders from 60 minutes before to 30 minutes after the
+  checkout time.
+- The checkout notification goes up at your earliest checkout reminder (30 minutes before at
+  the latest), so adding "45 min before" starts it 45 minutes early.
+- At least one check-in and one checkout reminder must stay on.
+- **Reset to default** brings back the original 12 reminders listed above.
+- Changes apply straight away, including to a notification that's already showing.
 
 ### In the app
 
@@ -68,15 +82,18 @@ All the rules live in one pure-Kotlin file, so they are easy to change and unit-
 
 | File | Role |
 |---|---|
-| `Schedule.kt` | The rules: windows, reminder times, shift lengths, tolerances, the date they change. Computes the current **phase** of the day and the **next reminder**. No Android code. |
+| `Schedule.kt` | The rules: windows, default reminder times, shift lengths, tolerances, the date they change. Computes the current **phase** of the day and the **next reminder**. No Android code. |
 | `Store.kt` | One SharedPreferences entry per day, keyed by date: check-in time, checkout time and a day-off flag. |
 | `Reminders.kt` | Refresh: works out the phase, shows/clears the notification, schedules the next alarm. Also the receivers for alarms, swipes, the day-off action, reboots and clock changes. |
 | `Notifications.kt` | Builds the countdown notifications (Live Update / progress style). |
-| `MainActivity.kt` | The Compose screen. |
+| `ReminderSettings.kt` | The reminder times the user picked (SharedPreferences); nothing saved means the defaults. |
+| `MainActivity.kt` | The main Compose screen. |
+| `RemindersScreen.kt` | The Reminders screen: switch, add, remove, reset. |
 | `Format.kt` | Time and duration formatting. |
 
 **Phases** of a day: `Off` (weekend), `DayOff`, `BeforeWindow`, `AwaitingCheckIn`,
-`Working`, `CheckOutDue` (from 30 min before checkout until you check out), `Done`.
+`Working`, `CheckOutDue` (from the earliest checkout reminder, 30 min before by default,
+until you check out), `Done`.
 
 **One alarm at a time.** After every change (reminder fired, check-in, app opened, reboot,
 clock change) the app recomputes the phase and sets a single exact alarm-clock alarm for the
@@ -93,10 +110,11 @@ while the screen is on.
 
 ### Changing the schedule
 
-Edit the constants at the top of `object Schedule` in `Schedule.kt`
-(`CHECK_IN_REMINDERS`, `WINDOW_START`/`WINDOW_END`, `OLD_SHIFT`/`NEW_SHIFT`,
-`NEW_SHIFT_FROM`, `OLD_TOLERANCE`/`NEW_TOLERANCE`, `CHECK_OUT_REMINDERS`), then add or
-update a test in `app/src/test/.../ScheduleTest.kt`.
+Reminder times are set in the app. For the rest, edit the constants at the top of
+`object Schedule` in `Schedule.kt` (`WINDOW_START`/`WINDOW_END`, `OLD_SHIFT`/`NEW_SHIFT`,
+`NEW_SHIFT_FROM`, `OLD_TOLERANCE`/`NEW_TOLERANCE`; `CHECK_IN_REMINDERS` and
+`CHECK_OUT_REMINDERS` are the defaults Reset brings back), then add or update a test in
+`app/src/test/.../ScheduleTest.kt`.
 
 ## Build and install
 

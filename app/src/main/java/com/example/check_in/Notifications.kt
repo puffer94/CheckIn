@@ -70,16 +70,23 @@ object Notifications {
     /** Whether one of the countdown notifications is up for this phase. */
     fun isShown(phase: Phase) = phase is Phase.AwaitingCheckIn || phase is Phase.CheckOutDue
 
-    fun show(context: Context, phase: Phase, now: LocalDateTime, next: LocalDateTime?, alert: Boolean) {
+    fun show(
+        context: Context,
+        phase: Phase,
+        now: LocalDateTime,
+        next: LocalDateTime?,
+        alert: Boolean,
+        times: ReminderTimes,
+    ) {
         val manager = NotificationManagerCompat.from(context)
         when (phase) {
             is Phase.AwaitingCheckIn -> {
                 manager.cancel(ID_CHECK_OUT)
-                post(context, ID_CHECK_IN, alert, checkInLook(context, phase, now, next))
+                post(context, ID_CHECK_IN, alert, checkInLook(context, phase, now, next, times))
             }
             is Phase.CheckOutDue -> {
                 manager.cancel(ID_CHECK_IN)
-                post(context, ID_CHECK_OUT, alert, checkOutLook(context, phase, now, next))
+                post(context, ID_CHECK_OUT, alert, checkOutLook(context, phase, now, next, times))
             }
             else -> {
                 manager.cancel(ID_CHECK_IN)
@@ -89,7 +96,13 @@ object Notifications {
     }
 
     /** Bar across 7:00–10:00, indigo then amber from 9:00 and red from 9:45, a dot per reminder. */
-    private fun checkInLook(context: Context, phase: Phase.AwaitingCheckIn, now: LocalDateTime, next: LocalDateTime?): Look {
+    private fun checkInLook(
+        context: Context,
+        phase: Phase.AwaitingCheckIn,
+        now: LocalDateTime,
+        next: LocalDateTime?,
+        times: ReminderTimes,
+    ): Look {
         val day = phase.deadline.toLocalDate()
         val start = day.atTime(Schedule.WINDOW_START)
         fun pos(t: LocalTime) = minutes(start, day.atTime(t))
@@ -114,7 +127,7 @@ object Notifications {
                 .addProgressSegment(ProgressStyle.Segment(amberFrom).setColor(CALM))
                 .addProgressSegment(ProgressStyle.Segment(redFrom - amberFrom).setColor(SOON))
                 .addProgressSegment(ProgressStyle.Segment(total - redFrom).setColor(LATE))
-            Schedule.CHECK_IN_REMINDERS.map(::pos).filter { it in 1 until total }.forEach {
+            times.checkIn.map(::pos).filter { it in 1 until total }.forEach {
                 progress.addProgressPoint(ProgressStyle.Point(it).setColor(colorAt(it)))
             }
         }
@@ -137,14 +150,21 @@ object Notifications {
     }
 
     /**
-     * Bar across the whole shift up to the latest checkout: green, amber for the last 30 minutes,
-     * red for the 10 minutes of tolerance after the checkout time. A dot per reminder.
+     * Bar across the whole shift up to the latest checkout: green, amber from when the checkout
+     * notification goes up (30 min before by default), red for the tolerance after the checkout
+     * time. A dot per reminder.
      */
-    private fun checkOutLook(context: Context, phase: Phase.CheckOutDue, now: LocalDateTime, next: LocalDateTime?): Look {
+    private fun checkOutLook(
+        context: Context,
+        phase: Phase.CheckOutDue,
+        now: LocalDateTime,
+        next: LocalDateTime?,
+        times: ReminderTimes,
+    ): Look {
         val start = Schedule.shiftStart(phase.checkIn)
         val total = minutes(start, phase.latest)
         val dueAt = minutes(start, phase.due)
-        val warnFrom = dueAt - 30
+        val warnFrom = (dueAt - times.checkOutLead.toMinutes().toInt()).coerceAtLeast(0)
         val pastDue = now >= phase.due
         val pastLatest = now >= phase.latest
         val progress = ProgressStyle()
@@ -153,11 +173,11 @@ object Notifications {
         if (pastLatest) {
             progress.addProgressSegment(ProgressStyle.Segment(total).setColor(LATE))
         } else {
-            progress
-                .addProgressSegment(ProgressStyle.Segment(warnFrom).setColor(WORK))
-                .addProgressSegment(ProgressStyle.Segment(dueAt - warnFrom).setColor(SOON))
-                .addProgressSegment(ProgressStyle.Segment(total - dueAt).setColor(LATE))
-            Schedule.CHECK_OUT_REMINDERS.map { dueAt + it.toMinutes().toInt() }
+            // Segments must have a length, so skip any that are empty
+            listOf(warnFrom to WORK, dueAt - warnFrom to SOON, total - dueAt to LATE)
+                .filter { (length, _) -> length > 0 }
+                .forEach { (length, color) -> progress.addProgressSegment(ProgressStyle.Segment(length).setColor(color)) }
+            times.checkOut.map { dueAt + it.toMinutes().toInt() }
                 .filter { it in 1 until total }
                 .forEach { progress.addProgressPoint(ProgressStyle.Point(it).setColor(if (it < dueAt) SOON else LATE)) }
         }

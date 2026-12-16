@@ -5,6 +5,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.LocalTime
+import java.time.Duration
 import java.time.LocalDateTime
 
 class ScheduleTest {
@@ -151,5 +153,31 @@ class ScheduleTest {
             LocalDate.of(2026, 12, 31).atTime(7, 0),
             Schedule.nextReminder(at(friday, 19, 0), recordOf),
         )
+    }
+
+    @Test
+    fun customReminderTimes() {
+        val times = ReminderTimes(
+            checkIn = listOf(LocalTime.of(8, 30), LocalTime.of(9, 50)),
+            checkOut = listOf(-45L, 0L).map(Duration::ofMinutes),
+        )
+        val checkIns = generateSequence(Schedule.nextReminder(at(monday, 0, 0), records(), times)) {
+            Schedule.nextReminder(it, records(), times)
+        }.takeWhile { it < at(monday, 12, 0) }.toList()
+        assertEquals(listOf(at(monday, 8, 30), at(monday, 9, 50)), checkIns)
+
+        // Checked in 8:00, checkout 17:36: the notification goes up 45 min before
+        val r = records(DayRecord(monday, at(monday, 8, 0), null))
+        assertEquals(at(monday, 16, 51), Schedule.nextReminder(at(monday, 8, 0), r, times))
+        assertTrue(Schedule.phase(at(monday, 16, 50), r, times) is Phase.Working)
+        assertTrue(Schedule.phase(at(monday, 16, 51), r, times) is Phase.CheckOutDue)
+    }
+
+    @Test
+    fun checkoutNotificationNeverLaterThanThirtyMinutesBefore() {
+        // Only an "at checkout" reminder: the notification still goes up 30 min before
+        val times = ReminderTimes(Schedule.CHECK_IN_REMINDERS, listOf(Duration.ZERO))
+        assertEquals(Duration.ofMinutes(30), times.checkOutLead)
+        assertEquals(Duration.ofMinutes(30), ReminderTimes.DEFAULT.checkOutLead)
     }
 }

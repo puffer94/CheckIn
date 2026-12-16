@@ -2,6 +2,7 @@ package com.example.check_in
 
 import java.time.Duration
 import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
@@ -10,6 +11,7 @@ private val DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM")
 private val SHORT_DAY = DateTimeFormatter.ofPattern("EEE d MMM")
 
 fun formatTime(at: LocalDateTime): String = at.format(TIME)
+fun formatTimeOfDay(at: LocalTime): String = at.format(TIME)
 fun formatDay(at: LocalDateTime): String = at.format(DAY)
 fun formatShortDay(at: LocalDateTime): String = at.format(SHORT_DAY)
 
