@@ -60,8 +60,10 @@ The bell button next to the title opens the **Reminders** screen:
 
 ### In the app
 
-- Big countdown for the current step, buttons to check in/out now or at another time,
-  change or undo a check-in.
+- A large card with a progress ring around the countdown for the current step, in the same
+  status colours as the notification (indigo, green, amber, red), the key times, and buttons
+  to check in/out now or at another time, change or undo a check-in.
+- Indigo brand colours in light and dark mode.
 - Next reminder time, a history of recent days (with hours worked), and a warning card if
   notifications, exact alarms or battery settings could stop reminders.
 - The ⓘ button next to the title shows the schedule rules.
@@ -87,7 +89,10 @@ All the rules live in one pure-Kotlin file, so they are easy to change and unit-
 | `Reminders.kt` | Refresh: works out the phase, shows/clears the notification, schedules the next alarm. Also the receivers for alarms, swipes, the day-off action, reboots and clock changes. |
 | `Notifications.kt` | Builds the countdown notifications (Live Update / progress style). |
 | `ReminderSettings.kt` | The reminder times the user picked (SharedPreferences); nothing saved means the defaults. |
-| `MainActivity.kt` | The main Compose screen. |
+| `MainActivity.kt` | The main screen's state and actions. |
+| `HomeUi.kt` | The main screen's parts: header, progress-ring card, days off, history, warnings. |
+| `Ui.kt` | Shared building blocks: section cards, status pill, progress ring. |
+| `ui/theme/` | Brand colours (light and dark), status colours, typography and shapes. |
 | `RemindersScreen.kt` | The Reminders screen: switch, add, remove, reset. |
 | `Format.kt` | Time and duration formatting. |
 

@@ -7,11 +7,18 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -88,19 +95,28 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(20.dp),
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
+            FilledTonalIconButton(onClick = onBack) {
                 Icon(painterResource(R.drawable.ic_arrow_back), contentDescription = "Back")
             }
-            Text("Reminders", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.width(16.dp))
+            Column {
+                Text("Settings", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                Text("Reminders", style = MaterialTheme.typography.headlineMedium)
+            }
         }
-        Text("Choose when CheckIn rings. Reminders stop as soon as you register.")
+        Text(
+            "Choose when CheckIn rings. Reminders stop as soon as you register.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         ReminderSection(
             title = "Check-in",
+            icon = R.drawable.ic_check_in,
             hint = "Between ${formatTimeOfDay(Schedule.WINDOW_START)} and ${formatTimeOfDay(Schedule.WINDOW_END)}",
             items = checkIn,
             label = ::formatTimeOfDay,
@@ -112,6 +128,7 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
         ReminderSection(
             title = "Checkout",
+            icon = R.drawable.ic_check_out,
             hint = "Before or after your checkout time",
             items = checkOut,
             label = ::reminderOffsetLabel,
@@ -121,7 +138,14 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             onAdd = { addingCheckOut = true },
         )
 
-        TextButton(onClick = { confirmingReset = true }) { Text("Reset to default") }
+        OutlinedButton(
+            onClick = { confirmingReset = true },
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+        ) {
+            Icon(painterResource(R.drawable.ic_history), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Reset to default")
+        }
     }
 
     if (addingCheckOut) {
@@ -166,6 +190,7 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 private fun <T> ReminderSection(
     title: String,
+    @androidx.annotation.DrawableRes icon: Int,
     hint: String,
     items: List<Toggle<T>>,
     label: (T) -> String,
@@ -174,30 +199,37 @@ private fun <T> ReminderSection(
     addLabel: String,
     onAdd: () -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium)
-            Text(
-                "$hint · ${items.count { it.on }} on",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            items.forEach { item ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        label(item.value),
-                        Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (item.on) MaterialTheme.colorScheme.onSurface
-                        else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    )
-                    Switch(checked = item.on, onCheckedChange = { onToggle(item, it) })
-                    IconButton(onClick = { onDelete(item) }) {
-                        Icon(painterResource(R.drawable.ic_close), contentDescription = "Remove ${label(item.value)}")
+    SectionCard(title, icon, subtitle = "$hint · ${items.count { it.on }} on") {
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Column {
+                items.forEachIndexed { i, item ->
+                    if (i > 0) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            label(item.value),
+                            Modifier.weight(1f),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = if (item.on) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                        )
+                        Switch(checked = item.on, onCheckedChange = { onToggle(item, it) })
+                        IconButton(onClick = { onDelete(item) }) {
+                            Icon(
+                                painterResource(R.drawable.ic_close), contentDescription = "Remove ${label(item.value)}",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
-            OutlinedButton(onClick = onAdd, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text(addLabel) }
+        }
+        FilledTonalButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(addLabel)
         }
     }
 }

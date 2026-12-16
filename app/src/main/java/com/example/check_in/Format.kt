@@ -9,11 +9,13 @@ import java.time.format.FormatStyle
 private val TIME = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
 private val DAY = DateTimeFormatter.ofPattern("EEEE, d MMMM")
 private val SHORT_DAY = DateTimeFormatter.ofPattern("EEE d MMM")
+private val DAY_MONTH = DateTimeFormatter.ofPattern("d MMMM")
 
 fun formatTime(at: LocalDateTime): String = at.format(TIME)
 fun formatTimeOfDay(at: LocalTime): String = at.format(TIME)
 fun formatDay(at: LocalDateTime): String = at.format(DAY)
 fun formatShortDay(at: LocalDateTime): String = at.format(SHORT_DAY)
+fun formatDayMonth(at: LocalDateTime): String = at.format(DAY_MONTH)
 
 /** 1:05:09, ignoring sign. */
 fun formatCountdown(d: Duration): String {

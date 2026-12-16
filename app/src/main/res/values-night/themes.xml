@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <!-- Dark mode: dark window and system time picker, in the app's light indigo -->
+    <style name="Theme.Checkin" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">#FFBAC3FF</item>
+        <item name="android:colorPrimaryDark">#FF121318</item>
+        <item name="android:colorAccent">#FFBAC3FF</item>
+        <item name="android:windowBackground">#FF121318</item>
+    </style>
+</resources>
