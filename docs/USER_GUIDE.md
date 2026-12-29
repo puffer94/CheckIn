@@ -25,7 +25,8 @@ example workplace. Times follow the schedule from 28 December 2026.
 3. If a warning card appears on the home screen, follow it. Setting the battery use to
    *Unrestricted* helps reminders arrive on time.
 
-The badge and workplace features are optional, and appear in versions after 1.1.
+The badge and workplace features are optional. They appear in versions after 1.1, and so do
+**Leave and return** and marking an early checkout as permitted.
 
 ## Check in
 
@@ -43,14 +44,36 @@ After 10:00 you can still record your time.
 <img src="images/on-shift.png" width="270" alt="Home screen during a shift, showing the time left and the checkout time">
 
 You see when you checked in, when to check out, and the latest checkout.
-Made a mistake? Use **Change check-in** or **Undo check-in**.
+Made a mistake checking in? Use **Change check-in** or **Undo check-in**.
+
+### Moving between home and the office
+
+Tap **Leave and return** when you go, and **I'm back** when you start again. Both times appear in
+your history. Your checkout time stays the same: check in at 7:00, move at 11:00, and it is still
+16:12. Reminders continue as normal, and the time away isn't taken off your hours.
+
+Tapped it by mistake? Tap **I'm back** within a minute and nothing is noted. If your work
+needs it, use the reader or your work computer as well.
+
+<img src="images/leave-return.png" width="270" alt="Home screen while away, with the I'm back button">
 
 ## Check out
 
 <img src="images/check-out.png" width="270" alt="Home screen shortly before checkout, with the Check out now button">
 
 The card turns amber about 30 minutes before your checkout time. Tap **Check out now**, or
-**Checked out at another time** to enter it yourself.
+**Checked out at another time** to enter it yourself. If it's before your checkout time, the app
+asks first.
+
+A checkout can't be undone in the app.
+
+### Leaving early
+
+Tap **Check out early**, or **Other time** to enter the time yourself. The app asks first. If your
+manager agreed, tick **I have permission to leave early**, then tap **Check out**. Your history shows
+"Early, with permission". This is only a note for you: the app doesn't tell your employer.
+
+<img src="images/leave-early.png" width="270" alt="Early checkout question with the permission box ticked">
 
 ## Notifications
 
@@ -79,8 +102,8 @@ Scroll down on the home screen. **Add days off** picks one day or a range, and â
 
 ## Work badge (optional)
 
-Tap your NFC badge on your phone to check in. Your phone needs NFC. There are no pictures of
-this part, because the emulator has no NFC reader.
+Tap your NFC badge on your phone to check in. Your phone needs NFC. The picture below
+uses a simulated tap, because the emulator has no NFC reader.
 
 > **CheckIn never writes to your badge.** It only reads the badge's ID. Pairing, testing and
 > forgetting a badge change only what is saved on your phone, so the badge stays as it was.
@@ -97,11 +120,19 @@ this part, because the emulator has no NFC reader.
 **Check in with it:** open CheckIn on the home screen and hold the badge to the phone.
 You'll see "Checked in at" and the time.
 
-- It only checks in. It never checks out or changes a time you already have.
-- It does nothing on weekends, days off, or before check-in opens.
+**Check out with it:** from 30 minutes before your checkout time, tap the badge again. The app asks
+first and saves only when you tap **Check out**. **Not yet** changes nothing. To leave earlier than
+that, use **Check out early**.
+
+<img src="images/badge-checkout.png" width="270" alt="Question asking whether to check out at the time of the badge tap">
+
+- Extra taps during your shift change nothing. The app tells you from when the badge can check you out.
+- It never checks you in on weekends, days off, or before check-in opens.
 - Taps are ignored while the map or another dialog is open.
-- Keep the badge away from the phone when you open the app, for example out of the phone case,
-  so it can't be read by accident.
+- A badge that is already against the phone when the app opens, for example in the phone case, is
+  not used. Move it away, then tap again. Moving it around in the case could still count as a tap,
+  so it's best kept elsewhere.
+- After checkout, more taps change nothing.
 - **Test badge** compares a badge without recording. **Forget badge** removes the pairing.
 
 ## Workplace arrival (optional)

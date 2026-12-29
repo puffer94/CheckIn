@@ -50,6 +50,10 @@ For a first install, follow [Making sure reminders arrive](#making-sure-reminder
   and **5 minutes after**.
 - After the checkout time the notification counts down to the latest checkout; past that it
   shows "Past latest checkout". It disappears once you register your checkout.
+- **Leaving early** (not in v1.1): a checkout before your checkout time asks first, and lets you mark
+  that you had permission. The history then shows "Early, with permission".
+- **Leave and return** (not in v1.1): note when you leave and come back, for example to move between
+  home and the office. The shift stays open, so the checkout time and reminders don't change.
 
 ### Days off
 
@@ -87,7 +91,8 @@ The bell button next to the title opens the **Reminders** screen:
 Not in v1.1. Both are off until you set them up, and reminders work without them.
 
 - **Work badge.** Pair an NFC badge with two scans, then tap it on the home screen to check in.
-  It never checks out, never changes a recorded time, and does nothing on weekends or days off.
+  From 30 minutes before your checkout time, a tap asks whether to check out and saves only if you
+  confirm. Other taps never change a recorded time, and it never checks in on weekends or days off.
   Taps are ignored while a dialog or the map is open. You still need to use the reader at work.
   **CheckIn never writes to your badge.** It only reads the badge's ID, not its contents.
 - **Workplace arrival.** Save your workplace and get one reminder per workday when you are within
@@ -117,7 +122,7 @@ All the rules live in one pure-Kotlin file, so they are easy to change and unit-
 | File | Role |
 |---|---|
 | `Schedule.kt` | The rules: windows, default reminder times, shift lengths, tolerances, the date they change. Computes the current **phase** of the day and the **next reminder**. No Android code. |
-| `Store.kt` | One SharedPreferences entry per day, keyed by date: check-in time, checkout time and a day-off flag. |
+| `Store.kt` | One SharedPreferences entry per day, keyed by date: check-in time, checkout time, day off or early permission, and time away. |
 | `Reminders.kt` | Refresh: works out the phase, shows/clears the notification, schedules the next alarm. Also the receivers for alarms, swipes, the day-off action, reboots and clock changes. |
 | `Notifications.kt` | Builds the countdown notifications (Live Update / progress style). |
 | `ReminderSettings.kt` | The reminder times the user picked (SharedPreferences); nothing saved means the defaults. |
