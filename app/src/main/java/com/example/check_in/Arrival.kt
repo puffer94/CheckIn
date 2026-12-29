@@ -19,6 +19,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.location.LocationManagerCompat
@@ -222,10 +223,12 @@ internal fun ArrivalSettings(activity: ComponentActivity, tick: Int) {
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         revision++
     }
+    // Also refreshed after the quick settings close, which doesn't resume the app.
+    val focused = LocalWindowInfo.current.isWindowFocused
     val fine = remember(tick, revision) { activity.granted(ACCESS_FINE_LOCATION) }
     val background = remember(tick, revision) { activity.canMonitor() }
-    val alerts = remember(tick, revision) { activity.arrivalAlertsOn() }
-    val locationOn = remember(tick) { LocationManagerCompat.isLocationEnabled(manager) }
+    val alerts = remember(tick, revision, focused) { activity.arrivalAlertsOn() }
+    val locationOn = remember(tick, focused) { LocationManagerCompat.isLocationEnabled(manager) }
     fun settings() = activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.parse("package:" + activity.packageName)))
 

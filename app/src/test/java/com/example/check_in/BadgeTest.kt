@@ -26,6 +26,65 @@ class BadgeTest {
         }
     }
 
+    @Test fun checkOutOnlyFromHalfAnHourBefore() {
+        val day = morning.toLocalDate()
+        val shift = DayRecord(day, day.atTime(7, 0), null) // checkout time 16:12
+        assertNull(badgeCheckOut(paired, paired, day.atTime(7, 10), shift))
+        assertNull(badgeCheckOut(paired, paired, day.atTime(15, 41, 59), shift))
+        assertEquals(day.atTime(15, 42), badgeCheckOut(paired, paired, day.atTime(15, 42, 30), shift))
+        assertEquals(day.atTime(18, 0), badgeCheckOut(paired, paired, day.atTime(18, 0), shift))
+        // Another badge, no pairing, no shift, or already checked out
+        assertNull(badgeCheckOut(paired, "other", day.atTime(16, 0), shift))
+        assertNull(badgeCheckOut(null, null, day.atTime(16, 0), shift))
+        assertNull(badgeCheckOut(paired, paired, day.atTime(16, 0), null))
+        assertNull(badgeCheckOut(paired, paired, day.atTime(16, 0), shift.copy(checkOut = day.atTime(15, 50))))
+        // A shift that runs past midnight
+        val late = DayRecord(day, day.atTime(15, 30), null)
+        assertEquals(day.plusDays(1).atTime(0, 20), badgeCheckOut(paired, paired, day.plusDays(1).atTime(0, 20), late))
+    }
+
+    @Test fun leavingEarlyIsBeforeTheCheckoutTime() {
+        val day = morning.toLocalDate()
+        val shift = DayRecord(day, day.atTime(7, 0), null)
+        assertFalse(shift.leftEarly)
+        assertTrue(shift.copy(checkOut = day.atTime(16, 11)).leftEarly)
+        assertFalse(shift.copy(checkOut = day.atTime(16, 12)).leftEarly)
+        val done = shift.copy(checkOut = day.atTime(14, 0), earlyPermission = true)
+        assertEquals(Phase.Done(day.atTime(7, 0), day.atTime(14, 0), true), Schedule.phase(day.atTime(15, 0), { done.takeIf { d -> d.date == it } }))
+    }
+
+    @Test fun leavingAndReturningKeepsTheShift() {
+        val day = morning.toLocalDate()
+        val shift = DayRecord(day, day.atTime(7, 0), null)
+        val out = shift.leave(day.atTime(11, 0))
+        assertTrue(out.isAway && out.isOpen)
+        assertEquals(out, out.leave(day.atTime(11, 5)))
+        val back = out.comeBack(day.atTime(11, 45))
+        assertFalse(back.isAway)
+        assertEquals(listOf(Away(day.atTime(11, 0), day.atTime(11, 45))), back.away)
+        // A mistaken tap leaves nothing, even when the minute changed in between
+        assertEquals(shift, out.comeBack(day.atTime(11, 0)))
+        assertEquals(shift, out.comeBack(day.atTime(11, 1)))
+        assertEquals(1, out.comeBack(day.atTime(11, 2)).away.size)
+        // Checkout time and reminders don't move
+        for (record in listOf(out, back)) for (hour in listOf(12, 16)) {
+            val now = day.atTime(hour, 0)
+            assertEquals(Schedule.phase(now, { shift.takeIf { s -> s.date == it } }), Schedule.phase(now, { record.takeIf { r -> r.date == it } }))
+            assertEquals(Schedule.nextReminder(now, { shift.takeIf { s -> s.date == it } }), Schedule.nextReminder(now, { record.takeIf { r -> r.date == it } }))
+        }
+    }
+
+    @Test fun recordsSurviveSaving() {
+        val day = morning.toLocalDate()
+        val full = DayRecord(day, day.atTime(7, 0), day.atTime(14, 0), earlyPermission = true,
+            away = listOf(Away(day.atTime(9, 0), day.atTime(9, 30)), Away(day.atTime(12, 0), null)))
+        for (record in listOf(full, DayRecord(day, null, null, true), DayRecord(day, day.atTime(7, 5), null)))
+            assertEquals(record, decodeRecord(day, encodeRecord(record)))
+        // Saved by v1.1
+        assertEquals(DayRecord(day, day.atTime(7, 5), null), decodeRecord(day, "2026-12-28T07:05||"))
+        assertEquals(DayRecord(day, null, null, true), decodeRecord(day, "||off"))
+    }
+
     @Test fun weekdayAndTimeLimits() {
         assertNull(badgeRecord(paired, paired, morning.withHour(6), null))
         assertNull(badgeRecord(paired, paired, morning.minusDays(1), null))

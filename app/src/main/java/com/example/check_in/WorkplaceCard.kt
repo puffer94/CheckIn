@@ -2,9 +2,11 @@ package com.example.check_in
 
 import android.content.Context
 import android.nfc.NfcAdapter
+import android.os.SystemClock
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import android.widget.Toast
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
@@ -27,6 +29,9 @@ internal fun Context.workPrefs() = getSharedPreferences("workplace", Context.MOD
 
 private const val PROTECTED = "k1:"
 
+/** A badge found this soon after the reader starts was already there, as in a phone case. */
+private const val RESTING_MS = 1000L
+
 /**
  * Badge IDs are short enough to guess from a plain hash, so it is keyed with a secret that
  * never leaves the Android Keystore. Null if the Keystore isn't working.
@@ -45,40 +50,50 @@ private fun protect(hash: String): String? = runCatching {
 private enum class Scan { HOME, FIRST, LIFT, SECOND, TEST }
 
 @Composable
-internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, changed: () -> Unit) {
+internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, today: DayRecord?, changed: () -> Unit) {
     val prefs = remember { activity.workPrefs() }
     val adapter = remember { NfcAdapter.getDefaultAdapter(activity) }
-    val enabled = remember(tick) { adapter?.isEnabled == true }
+    val window = LocalWindowInfo.current
+    // Focus changes too when NFC is switched in the quick settings, which doesn't pause the app.
+    val enabled = remember(tick, window.isWindowFocused) { adapter?.isEnabled == true }
     var saved by remember { mutableStateOf(prefs.getString("badge", null)?.let { stored ->
         // A badge paired before the Keystore was used: protect it in place, no new pairing needed.
         if (stored.startsWith(PROTECTED)) stored
         else protect(stored)?.also { prefs.edit { putString("badge", it) } } ?: stored
     }) }
-    val window = LocalWindowInfo.current
     var first by remember { mutableStateOf<String?>(null) }
     var testing by rememberSaveable { mutableStateOf(false) }
     var mode by remember { mutableStateOf(if (testing && saved != null) Scan.TEST else Scan.HOME) }
     var message by remember { mutableStateOf("") }
+    var checkingOut by remember { mutableStateOf<DayRecord?>(null) }
     val salt = remember {
         val value = prefs.getString("salt", null) ?: SecureRandom().nextLong().toString().also {
             prefs.edit { putString("salt", it) }
         }
         value.toByteArray()
     }
-    fun read(id: ByteArray) {
+    // An old result, such as "Checked in at 8:05", must not outlive an undo or a new visit.
+    LaunchedEffect(tick) { if (mode == Scan.HOME) message = "" }
+    LaunchedEffect(today == null) { if (mode == Scan.HOME && today == null) message = "" }
+
+    /**
+     * The answer to a tap, also shown on top because this card is often scrolled out of view.
+     * Android cuts it after two lines, so keep it short.
+     */
+    val toast = remember { arrayOfNulls<Toast>(1) }
+    fun answer(text: String) {
+        message = text
+        toast[0]?.cancel() // repeated taps replace the last answer instead of queuing
+        toast[0] = Toast.makeText(activity, text, Toast.LENGTH_LONG).apply { show() }
+    }
+
+    fun read(id: ByteArray, resting: Boolean) {
         // Ignore taps while a dialog covers this screen. The reader stays on: restarting it when the
         // dialog closes would read a badge that is still against the phone.
         if (!window.isWindowFocused) return
-        val hash = badgeFingerprint(id, salt)
-        if (hash == null) {
-            message = "No usable ID. This badge cannot be paired."
-            return
-        }
-        val fingerprint = protect(hash)
-        if (fingerprint == null) {
-            message = "Secure storage unavailable. Try again."
-            return
-        }
+        if (mode == Scan.HOME && resting) return answer("Move the badge away, then tap again.")
+        val hash = badgeFingerprint(id, salt) ?: return answer("No usable ID. This badge cannot be paired.")
+        val fingerprint = protect(hash) ?: return answer("Secure storage unavailable. Try again.")
         when (mode) {
             Scan.FIRST -> {
                 first = fingerprint
@@ -104,22 +119,33 @@ internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, changed: () -
                 val store = Store(activity)
                 val existing = store.get(now.toLocalDate())
                 val record = badgeRecord(saved, fingerprint, now, existing)
-                message = when {
+                // Today's shift, or yesterday's if it ran past midnight
+                val shift = Schedule.openShift(now, store::get)
+                val out = badgeCheckOut(saved, fingerprint, now, shift)
+                if (out != null) {
+                    message = ""
+                    checkingOut = shift?.copy(checkOut = out)
+                    return
+                }
+                answer(when {
                     saved != fingerprint -> "Different badge. No time recorded."
-                    existing?.checkIn != null -> "Already checked in. Your time is unchanged."
+                    shift != null -> "Already checked in. Badge checkout from " +
+                        formatTime(badgeCheckOutFrom(shift.checkIn!!)) + "."
+                    existing?.checkIn != null -> "Already checked out. Your times are unchanged."
                     record == null -> "Check-in unavailable now. Check your schedule."
                     else -> {
                         store.save(record)
                         changed()
                         "Checked in at " + formatTime(record.checkIn!!)
                     }
-                }
+                })
             }
         }
     }
 
-    val latestRead by rememberUpdatedState<(ByteArray) -> Unit>(::read)
-    if (enabled && adapter != null && mode != Scan.LIFT && (saved != null || mode != Scan.HOME)) {
+    val latestRead by rememberUpdatedState<(ByteArray, Boolean) -> Unit>(::read)
+    // Also on while waiting for the badge to be lifted: a restart would read it again without lifting.
+    if (enabled && adapter != null && (saved != null || mode != Scan.HOME)) {
         DisposableEffect(activity) {
             var active = false
             val flags = NfcAdapter.FLAG_READER_NFC_A or NfcAdapter.FLAG_READER_NFC_B or
@@ -131,9 +157,11 @@ internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, changed: () -
             }
             fun start() {
                 active = true
+                val startedAt = SystemClock.elapsedRealtime()
                 adapter.enableReaderMode(activity, { tag ->
                     val id = tag.id ?: byteArrayOf()
-                    activity.runOnUiThread { if (active) latestRead(id) }
+                    val resting = SystemClock.elapsedRealtime() - startedAt < RESTING_MS
+                    activity.runOnUiThread { if (active) latestRead(id, resting) }
                 }, flags, null)
             }
             val observer = LifecycleEventObserver { _, event ->
@@ -151,6 +179,20 @@ internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, changed: () -
         }
     }
 
+    checkingOut?.let { asked ->
+        CheckOutDialog(
+            asked,
+            onDismiss = { checkingOut = null },
+            onConfirm = { done ->
+                checkingOut = null
+                answer(if (Store(activity).finish(done)) {
+                    changed()
+                    "Checked out at " + formatTime(done.checkOut!!)
+                } else "Nothing changed. Tap your badge again.")
+            },
+        )
+    }
+
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Work badge", style = MaterialTheme.typography.titleMedium)
@@ -164,7 +206,7 @@ internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, changed: () -
                         Scan.FIRST, Scan.SECOND -> "Hold your badge against the back of your phone."
                         Scan.LIFT -> "Start the second scan once the badge is away."
                         Scan.TEST -> "Test mode. Tap any badge to compare without checking in."
-                        Scan.HOME -> if (saved != null) "Tap your paired badge on this screen to check in here. Use the reader at work separately."
+                        Scan.HOME -> if (saved != null) "Tap your paired badge on this screen to check in here. From 30 min before checkout, a tap asks to check you out. Use the reader at work separately."
                             else "Pair one badge in two scans. Only a fingerprint of its NFC ID is saved on this phone."
                     }, style = MaterialTheme.typography.bodyMedium)
                     if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.primary)

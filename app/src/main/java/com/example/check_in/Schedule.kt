@@ -6,6 +6,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
+/** Time away during a shift, such as moving between home and the office. [back] is null until the return. */
+data class Away(val left: LocalDateTime, val back: LocalDateTime?)
+
 /**
  * One work day: when the user checked in and out, keyed by the date of the check-in.
  * [dayOff] marks a vacation day or permit: no reminders for it unless the user checks in anyway.
@@ -15,8 +18,24 @@ data class DayRecord(
     val checkIn: LocalDateTime?,
     val checkOut: LocalDateTime?,
     val dayOff: Boolean = false,
+    /** The user had permission to check out before the checkout time. */
+    val earlyPermission: Boolean = false,
+    /** Only a note: the shift stays open, so the checkout time and reminders don't move. */
+    val away: List<Away> = emptyList(),
 ) {
+    val isAway: Boolean get() = isOpen && away.lastOrNull()?.let { it.back == null } == true
+
+    fun leave(at: LocalDateTime): DayRecord = if (!isOpen || isAway) this else copy(away = away + Away(at, null))
+
+    /** Back within a minute counts as a mistaken tap, and leaves no note. */
+    fun comeBack(at: LocalDateTime): DayRecord {
+        if (!isAway) return this
+        val left = away.last().left
+        return copy(away = away.dropLast(1) + if (at > left.plusMinutes(1)) listOf(Away(left, at)) else emptyList())
+    }
+
     val isOpen: Boolean get() = checkIn != null && checkOut == null
+    val leftEarly: Boolean get() = checkIn != null && checkOut != null && checkOut < Schedule.dueTime(checkIn)
     val isSkipped: Boolean get() = dayOff && checkIn == null
 }
 
@@ -45,7 +64,11 @@ sealed interface Phase {
     }
 
     /** Checked in and out today. */
-    data class Done(val checkIn: LocalDateTime, val checkOut: LocalDateTime) : Phase
+    data class Done(
+        val checkIn: LocalDateTime,
+        val checkOut: LocalDateTime,
+        val earlyPermission: Boolean = false,
+    ) : Phase
 }
 
 /**
@@ -154,7 +177,7 @@ object Schedule {
         val today = now.toLocalDate()
         val record = recordOf(today)
         if (record?.checkIn != null && record.checkOut != null) {
-            return Phase.Done(record.checkIn, record.checkOut)
+            return Phase.Done(record.checkIn, record.checkOut, record.earlyPermission)
         }
         if (record?.isSkipped == true) return Phase.DayOff
         if (!isWorkday(today)) return Phase.Off

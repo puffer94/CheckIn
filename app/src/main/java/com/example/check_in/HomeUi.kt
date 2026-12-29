@@ -7,21 +7,29 @@ import android.os.Build
 import android.provider.Settings
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -32,7 +40,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -148,6 +160,7 @@ private fun heroFor(phase: Phase, now: LocalDateTime): Hero {
 @Composable
 internal fun HeroCard(
     phase: Phase,
+    away: List<Away>,
     now: LocalDateTime,
     next: LocalDateTime?,
     onCheckIn: () -> Unit,
@@ -156,10 +169,12 @@ internal fun HeroCard(
     onCheckOutAt: () -> Unit,
     onEditCheckIn: (LocalDateTime) -> Unit,
     onUndoCheckIn: () -> Unit,
+    onToggleAway: () -> Unit,
     onSkipToday: () -> Unit,
     onWorkToday: () -> Unit,
 ) {
     val hero = heroFor(phase, now)
+    val isAway = away.lastOrNull()?.let { it.back == null } == true
     Card(
         Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.extraLarge,
@@ -175,7 +190,7 @@ internal fun HeroCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                StatusPill(hero.pill, hero.color)
+                StatusPill(if (isAway && phase is Phase.Working) "Away" else hero.pill, hero.color)
 
                 ProgressRing(hero.progress, hero.color) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -201,21 +216,54 @@ internal fun HeroCard(
                     }
                 }
 
-                Facts(phase, now, next)
+                Facts(phase, now, next, away)
 
                 if (phase !is Phase.Done) Actions(
-                    phase, now, hero.color,
+                    phase, now, hero.color, isAway,
                     onCheckIn, onCheckInAt, onCheckOut, onCheckOutAt,
-                    onEditCheckIn, onUndoCheckIn, onSkipToday, onWorkToday,
+                    onEditCheckIn, onUndoCheckIn, onToggleAway, onSkipToday, onWorkToday,
                 )
             }
         }
     }
 }
 
+private fun awayText(away: Away) =
+    if (away.back == null) "Left at ${formatTime(away.left)}"
+    else "Away ${formatTime(away.left)} – ${formatTime(away.back)}"
+
+/** Confirms [asked]'s checkout time. Before the end of the shift it also asks about permission. */
+@Composable
+internal fun CheckOutDialog(asked: DayRecord, onDismiss: () -> Unit, onConfirm: (DayRecord) -> Unit) {
+    var permitted by remember(asked) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Check out at ${formatTime(asked.checkOut!!)}?") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (asked.leftEarly) {
+                    Text("Your checkout time is ${formatTime(Schedule.dueTime(asked.checkIn!!))}.")
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(permitted, role = Role.Checkbox) { permitted = it },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(checked = permitted, onCheckedChange = null, modifier = Modifier.padding(12.dp))
+                        Text("I have permission to leave early")
+                    }
+                }
+                Text("This ends your shift and can't be undone here. Use the reader at work separately.")
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onConfirm(asked.copy(earlyPermission = asked.leftEarly && permitted)) }) { Text("Check out") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Not yet") } },
+    )
+}
+
 /** The row of times under the ring. */
 @Composable
-private fun Facts(phase: Phase, now: LocalDateTime, next: LocalDateTime?) {
+private fun Facts(phase: Phase, now: LocalDateTime, next: LocalDateTime?, away: List<Away>) {
     val facts: List<Pair<String, String>> = when (phase) {
         is Phase.BeforeWindow -> {
             val day = phase.opensAt.toLocalDate()
@@ -250,13 +298,35 @@ private fun Facts(phase: Phase, now: LocalDateTime, next: LocalDateTime?) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(vertical = 14.dp, horizontal = 8.dp)) {
-            Row(Modifier.fillMaxWidth()) {
+            // With large text a time that doesn't fit moves to the next line instead of breaking up.
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 facts.forEach { (label, value) -> Fact(label, value, Modifier.weight(1f)) }
             }
             val checkIn = when (phase) {
                 is Phase.Working -> phase.checkIn
                 is Phase.CheckOutDue -> phase.checkIn
                 else -> null
+            }
+            away.forEach {
+                Text(
+                    awayText(it),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+            if (phase is Phase.Done && phase.earlyPermission) {
+                Text(
+                    "Left early with permission",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
             }
             if (checkIn != null && Schedule.shiftStart(checkIn) != checkIn) {
                 Text(
@@ -287,12 +357,15 @@ private fun PrimaryAction(text: String, @DrawableRes icon: Int, color: Color, en
 
 @Composable
 private fun SecondaryAction(text: String, modifier: Modifier = Modifier, @DrawableRes icon: Int? = null, onClick: () -> Unit) {
-    FilledTonalButton(onClick = onClick, modifier = modifier.height(48.dp)) {
+    FilledTonalButton(
+        onClick = onClick, modifier = modifier.heightIn(min = 48.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    ) {
         if (icon != null) {
             Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, maxLines = 1)
+        Text(text, textAlign = TextAlign.Center)
     }
 }
 
@@ -301,12 +374,14 @@ private fun Actions(
     phase: Phase,
     now: LocalDateTime,
     color: Color,
+    isAway: Boolean,
     onCheckIn: () -> Unit,
     onCheckInAt: () -> Unit,
     onCheckOut: () -> Unit,
     onCheckOutAt: () -> Unit,
     onEditCheckIn: (LocalDateTime) -> Unit,
     onUndoCheckIn: () -> Unit,
+    onToggleAway: () -> Unit,
     onSkipToday: () -> Unit,
     onWorkToday: () -> Unit,
 ) {
@@ -341,9 +416,11 @@ private fun Actions(
                         SecondaryAction("Other time", Modifier.weight(1f), R.drawable.ic_schedule, onCheckOutAt)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                if (isAway) SecondaryAction("I'm back", Modifier.fillMaxWidth(), R.drawable.ic_check_in, onToggleAway)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     TextButton(onClick = { onEditCheckIn(checkIn) }) { Text("Change check-in") }
                     TextButton(onClick = onUndoCheckIn) { Text("Undo check-in") }
+                    if (!isAway) TextButton(onClick = onToggleAway) { Text("Leave and return") }
                 }
             }
             is Phase.Done -> Unit
@@ -481,7 +558,7 @@ internal fun DaysOffCard(
                 }
             }
         }
-        FilledTonalButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+        FilledTonalButton(onClick = onAdd, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Icon(painterResource(R.drawable.ic_add), contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Add days off")
@@ -526,6 +603,15 @@ internal fun HistoryCard(records: List<DayRecord>) {
                     }
                 }
             }
+            // Below the row, so long notes don't squeeze the day's name.
+            val notes = r.away.map(::awayText) + if (r.earlyPermission) listOf("Early, with permission") else emptyList()
+            if (notes.isNotEmpty()) Text(
+                notes.joinToString("\n"),
+                Modifier.fillMaxWidth(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+            )
         }
     }
 }

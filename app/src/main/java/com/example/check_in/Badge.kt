@@ -19,6 +19,19 @@ internal fun badgeRecord(saved: String?, scanned: String?, now: LocalDateTime, e
     return DayRecord(date, now.truncatedTo(ChronoUnit.MINUTES), null)
 }
 
+private const val BADGE_CHECK_OUT_LEAD_MINUTES = 30L
+
+/** From when a badge tap offers to check out of [checkIn]'s shift. Fixed, whatever the reminders. */
+internal fun badgeCheckOutFrom(checkIn: LocalDateTime): LocalDateTime =
+    Schedule.dueTime(checkIn).minusMinutes(BADGE_CHECK_OUT_LEAD_MINUTES)
+
+/** The checkout time to ask the user to confirm, or null when a tap must change nothing. */
+internal fun badgeCheckOut(saved: String?, scanned: String?, now: LocalDateTime, shift: DayRecord?): LocalDateTime? {
+    val checkIn = shift?.takeIf { it.isOpen }?.checkIn ?: return null
+    if (saved == null || saved != scanned || now < badgeCheckOutFrom(checkIn)) return null
+    return now.truncatedTo(ChronoUnit.MINUTES)
+}
+
 private const val ARRIVAL_RETRY_MINUTES = 10L
 
 private fun arrivalPending(now: LocalDateTime, existing: DayRecord?, last: String?): Boolean =

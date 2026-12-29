@@ -90,7 +90,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsAllowed(this)) {
+        // Not again on rotation: a second refusal is final.
+        if (savedInstanceState == null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsAllowed(this)) {
             askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         setContent {
@@ -186,15 +188,40 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
         if (existing?.checkOut != null && existing.checkOut <= at) {
             return toast("Check-in must be before your checkout")
         }
-        store.save(DayRecord(at.toLocalDate(), at, existing?.checkOut))
+        val day = existing ?: DayRecord(at.toLocalDate(), null, null)
+        store.save(day.copy(checkIn = at, dayOff = false, away = day.away.filter { it.left >= at }))
         changed()
     }
+
+    var confirmingOut by remember { mutableStateOf<DayRecord?>(null) }
 
     fun checkOutAt(at: LocalDateTime) {
         val shift = Schedule.openShift(LocalDateTime.now(), store::get) ?: return
         if (at <= shift.checkIn!!) return toast("Checkout must be after your check-in")
         if (at > LocalDateTime.now().plusMinutes(1)) return toast("That time hasn't happened yet")
-        store.save(shift.copy(checkOut = at))
+        val moved = shift.away.lastOrNull()?.let { it.back ?: it.left }
+        if (moved != null && at < moved) return toast("Checkout must be after ${formatTime(moved)}, when you last left or came back")
+        val done = shift.copy(checkOut = at)
+        if (done.leftEarly) confirmingOut = done // ask first, and whether it was permitted
+        else {
+            store.save(done)
+            changed()
+        }
+    }
+    confirmingOut?.let { asked ->
+        CheckOutDialog(
+            asked,
+            onDismiss = { confirmingOut = null },
+            onConfirm = { done ->
+                confirmingOut = null
+                if (store.finish(done)) changed() else toast("Nothing changed. Try again.")
+            },
+        )
+    }
+
+    fun toggleAway() {
+        val shift = Schedule.openShift(LocalDateTime.now(), store::get) ?: return
+        store.save(if (shift.isAway) shift.comeBack(thisMinute()) else shift.leave(thisMinute()))
         changed()
     }
 
@@ -208,8 +235,8 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
         }
     }
 
-    fun pickCheckIn(initial: LocalTime = LocalTime.now()) =
-        pickTime(context, initial) { checkInAt(LocalDateTime.now().toLocalDate().atTime(it)) }
+    fun pickCheckIn(initial: LocalTime = LocalTime.now(), date: LocalDate = LocalDate.now()) =
+        pickTime(context, initial) { checkInAt(date.atTime(it)) }
 
     fun setDayOff(date: LocalDate, off: Boolean) {
         store.setDayOff(date, off)
@@ -245,22 +272,24 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
 
         HeroCard(
             phase = phase,
+            away = (Schedule.openShift(now, byDate::get) ?: byDate[now.toLocalDate()])?.away.orEmpty(),
             now = now,
             next = next,
             onCheckIn = { checkInAt(thisMinute()) },
             onCheckInAt = { pickCheckIn() },
             onCheckOut = { checkOutAt(thisMinute()) },
             onCheckOutAt = ::pickCheckOut,
-            onEditCheckIn = { checkIn -> pickCheckIn(checkIn.toLocalTime()) },
+            onEditCheckIn = { checkIn -> pickCheckIn(checkIn.toLocalTime(), checkIn.toLocalDate()) },
             onUndoCheckIn = {
                 Schedule.openShift(LocalDateTime.now(), store::get)?.let { store.delete(it.date); changed() }
             },
+            onToggleAway = ::toggleAway,
             onSkipToday = { setDayOff(LocalDate.now(), true) },
             onWorkToday = { setDayOff(LocalDate.now(), false) },
         )
 
         NextReminderChip(next, now)
-        WorkplaceCard(context as ComponentActivity, resumeTick, ::changed)
+        WorkplaceCard(context as ComponentActivity, resumeTick, byDate[now.toLocalDate()], ::changed)
 
         SetupWarnings(
             context, resumeTick,
