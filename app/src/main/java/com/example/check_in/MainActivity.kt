@@ -147,12 +147,15 @@ private fun batteryUnrestricted(context: Context) =
 /** Registered times are whole minutes, so reminders land on the minute shown on screen. */
 private fun thisMinute(): LocalDateTime = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
 
-internal fun pickTime(context: Context, initial: LocalTime, title: String? = null, onPicked: (LocalTime) -> Unit) {
+internal fun pickTime(context: Context, initial: LocalTime, question: String? = null, onPicked: (LocalTime) -> Unit) {
     TimePickerDialog(
         context,
         { _, hour, minute -> onPicked(LocalTime.of(hour, minute)) },
         initial.hour, initial.minute, DateFormat.is24HourFormat(context),
-    ).apply { if (title != null) setTitle(title) }.show()
+    ).apply {
+        // As a message, because the clock's theme hides titles.
+        if (question != null) setMessage(question)
+    }.show()
 }
 
 @Composable
