@@ -6,7 +6,7 @@ pending reminder, it returns silently.
 
 ## Download
 
-**[Download CheckIn v1.2 for Android](https://github.com/puffer94/CheckIn/releases/download/v1.2/CheckIn-v1.2.apk)** · Android 8.0 or newer · [All releases](https://github.com/puffer94/CheckIn/releases)
+**[Download CheckIn v1.2.1 for Android](https://github.com/puffer94/CheckIn/releases/download/v1.2.1/CheckIn-v1.2.1.apk)** · Android 8.0 or newer · [All releases](https://github.com/puffer94/CheckIn/releases)
 
 Open the APK on your phone and allow *Install unknown apps* if prompted.
 If you installed an earlier version from GitHub, choose **Update** to keep your history.
@@ -22,6 +22,8 @@ For a first install, follow [Making sure reminders arrive](#making-sure-reminder
 - **Leaving early.** The app asks first, and you can mark that you had permission.
 - **Leave and return.** Note time away, such as moving from home to the office. Your checkout time
   stays the same.
+
+[v1.2.1](https://github.com/puffer94/CheckIn/releases/tag/v1.2.1) makes it clearer how to enter a checkout you forgot to record.
 
 ## What it does
 

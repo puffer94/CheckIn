@@ -71,7 +71,7 @@ to enter when you left. **Check out now** asks first then, because it would reco
 
 ### Leaving early
 
-Tap **Check out early**, or **Other time** to enter the time yourself. The app asks first. If your
+Tap **Check out early**, or **Checked out at another time** to enter the time yourself. The app asks first. If your
 manager agreed, tick **I have permission to leave early**, then tap **Check out**. Your history shows
 "Early, with permission". This is only a note for you: the app doesn't tell your employer.
 
