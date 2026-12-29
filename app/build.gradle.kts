@@ -20,6 +20,11 @@ android {
     }
 
     buildTypes {
+        create("pilot") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".pilot"
+            matchingFallbacks += "debug"
+        }
         release {
             optimization {
                 enable = true

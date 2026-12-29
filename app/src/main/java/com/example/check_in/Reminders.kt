@@ -30,6 +30,7 @@ object Reminders {
     fun refresh(context: Context, alert: Boolean, firedFor: LocalDateTime? = null) {
         val store = Store(context)
         val clock = LocalDateTime.now()
+        if (store.get(clock.toLocalDate()) != null) ArrivalReceiver.clear(context)
         // Trust the alarm's own time only when it's a hair early. An alarm that is far ahead of
         // the clock (the clock was moved back) is stale: go by the clock and reschedule.
         val now = if (firedFor != null && firedFor > clock && firedFor <= clock.plusMinutes(1)) firedFor else clock
@@ -114,6 +115,9 @@ class AlarmReceiver : BroadcastReceiver() {
 /** Reboots, app updates and clock changes wipe or shift alarms: set them again. */
 class SystemEventReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            restoreWorkplace(context)
+        }
         Reminders.refresh(context, alert = false)
     }
 }

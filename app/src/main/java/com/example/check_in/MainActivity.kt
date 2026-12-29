@@ -243,6 +243,7 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
         )
 
         NextReminderChip(next, now)
+        WorkplaceCard(context as ComponentActivity, resumeTick, ::changed)
 
         SetupWarnings(
             context, resumeTick,
