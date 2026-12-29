@@ -20,6 +20,8 @@ import androidx.core.content.edit
 import androidx.core.location.LocationManagerCompat
 import java.time.LocalDateTime
 
+internal const val WORK_RADIUS = 150f
+
 private fun Context.granted(permission: String) =
     checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
 
@@ -33,7 +35,7 @@ private fun Context.arrivalIntent() = PendingIntent.getBroadcast(
 
 @SuppressLint("MissingPermission")
 private fun Context.monitor(lat: Double, lon: Double): Boolean = canMonitor() && runCatching {
-    getSystemService(LocationManager::class.java).addProximityAlert(lat, lon, 150f, -1L, arrivalIntent())
+    getSystemService(LocationManager::class.java).addProximityAlert(lat, lon, WORK_RADIUS, -1L, arrivalIntent())
 }.isSuccess
 
 internal fun restoreWorkplace(context: Context): Boolean {
@@ -77,6 +79,7 @@ internal fun ArrivalSettings(activity: ComponentActivity, tick: Int) {
     var saved by remember { mutableStateOf(prefs.contains("lat")) }
     var setup by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var locating by remember { mutableStateOf(false) }
+    var picking by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var revision by remember { mutableIntStateOf(0) }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -89,7 +92,23 @@ internal fun ArrivalSettings(activity: ComponentActivity, tick: Int) {
     fun settings() = activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
         Uri.parse("package:" + activity.packageName)))
 
-    LaunchedEffect(tick, saved, background) {
+    fun savePoint(lat: Double, lon: Double) {
+        prefs.edit {
+            putString("lat", lat.toString())
+            putString("lon", lon.toString())
+        }
+        saved = true
+        setup = false
+        picking = false
+        error = ""
+        revision++
+    }
+    if (picking) WorkplaceMap(
+        prefs.getString("lat", null)?.toDoubleOrNull(),
+        prefs.getString("lon", null)?.toDoubleOrNull(),
+        onDismiss = { picking = false }, onSave = ::savePoint,
+    )
+    LaunchedEffect(tick, saved, background, revision) {
         if (saved && background) error = if (restoreWorkplace(activity)) "" else "Could not start monitoring. Try saving again."
     }
     if (locating) {
@@ -108,14 +127,8 @@ internal fun ArrivalSettings(activity: ComponentActivity, tick: Int) {
                     error = when {
                         fix == null || !fix.hasAccuracy() || fix.accuracy > 100f ->
                             "No accurate fix. Try again near a window or outdoors."
-                        !activity.monitor(fix.latitude, fix.longitude) -> "Could not start arrival reminders."
                         else -> {
-                            prefs.edit {
-                                putString("lat", fix.latitude.toString())
-                                putString("lon", fix.longitude.toString())
-                            }
-                            saved = true
-                            setup = false
+                            savePoint(fix.latitude, fix.longitude)
                             ""
                         }
                     }
@@ -130,12 +143,17 @@ internal fun ArrivalSettings(activity: ComponentActivity, tick: Int) {
     Text("Workplace arrival", style = MaterialTheme.typography.titleMedium)
     Text("Remind me to use the work reader and check in here when I arrive within 150 m, once on workdays from 6:30 to noon.",
         style = MaterialTheme.typography.bodyMedium)
+    if (!locating) OutlinedButton(onClick = { picking = true }) {
+        Text(if (saved) "View or change on map" else "Pick on map")
+    }
     if (!saved && !setup) {
-        TextButton(onClick = { setup = true }) { Text("Set up at work") }
+        TextButton(onClick = { setup = true }) { Text("Use current location") }
         return
     }
     Text("Android needs precise location even when CheckIn is closed. The app stores one workplace on this phone and keeps no route history.",
         style = MaterialTheme.typography.bodySmall)
+    if (saved) Text("Workplace saved" + if (!alerts || !locationOn || !background || error.isNotEmpty())
+        " · Arrival reminders paused" else "")
     when {
         !alerts -> TextButton(onClick = { settings() }) { Text("Allow notifications in settings") }
         !locationOn -> TextButton(onClick = { activity.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) }) { Text("Turn on location") }
@@ -149,7 +167,7 @@ internal fun ArrivalSettings(activity: ComponentActivity, tick: Int) {
                 if (Build.VERSION.SDK_INT == 29) request.launch(arrayOf(ACCESS_BACKGROUND_LOCATION)) else settings()
             }) { Text("Allow background location") }
         }
-        saved -> Text("Workplace saved")
+        saved -> Unit
         locating -> Text("Finding your location…")
         else -> Button(onClick = { error = ""; locating = true }) { Text("Save current location as work") }
     }
