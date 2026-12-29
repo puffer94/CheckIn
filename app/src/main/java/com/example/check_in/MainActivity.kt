@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +72,12 @@ import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        /** True while the app is in front, when an arrival alert would only repeat the screen. */
+        internal var visible = false
+            private set
+    }
+
     /** Bumped on every resume so the screen re-reads records and permissions. */
     private var resumeTick by mutableIntStateOf(0)
 
@@ -88,6 +95,8 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             CheckinTheme {
+                // Keeps the home screen's state, such as badge test mode, while Reminders is open.
+                val screens = rememberSaveableStateHolder()
                 var showingReminders by rememberSaveable { mutableStateOf(false) }
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -99,11 +108,13 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier.padding(padding),
                         )
                     } else {
-                        CheckInScreen(
-                            resumeTick,
-                            onOpenReminders = { showingReminders = true },
-                            modifier = Modifier.padding(padding),
-                        )
+                        screens.SaveableStateProvider("home") {
+                            CheckInScreen(
+                                resumeTick,
+                                onOpenReminders = { showingReminders = true },
+                                modifier = Modifier.padding(padding),
+                            )
+                        }
                     }
                 }
             }
@@ -112,8 +123,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        visible = true
         Reminders.refresh(this, alert = false)
         resumeTick++
+    }
+
+    override fun onPause() {
+        visible = false
+        super.onPause()
     }
 }
 

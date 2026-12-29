@@ -3,6 +3,8 @@ package com.example.check_in
 import android.content.Context
 import android.nfc.NfcAdapter
 import android.provider.Settings
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
@@ -10,14 +12,35 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import java.security.KeyStore
 import java.security.SecureRandom
 import java.time.LocalDateTime
+import javax.crypto.KeyGenerator
+import javax.crypto.Mac
 
 internal fun Context.workPrefs() = getSharedPreferences("workplace", Context.MODE_PRIVATE)
+
+private const val PROTECTED = "k1:"
+
+/**
+ * Badge IDs are short enough to guess from a plain hash, so it is keyed with a secret that
+ * never leaves the Android Keystore. Null if the Keystore isn't working.
+ */
+private fun protect(hash: String): String? = runCatching {
+    val alias = "badge"
+    val key = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(alias, null)
+        ?: KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_HMAC_SHA256, "AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_SIGN).build())
+            generateKey()
+        }
+    val mac = Mac.getInstance("HmacSHA256").apply { init(key) }.doFinal(hash.toByteArray())
+    PROTECTED + mac.joinToString("") { "%02x".format(it) }
+}.getOrNull()
 
 private enum class Scan { HOME, FIRST, LIFT, SECOND, TEST }
 
@@ -26,7 +49,12 @@ internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, changed: () -
     val prefs = remember { activity.workPrefs() }
     val adapter = remember { NfcAdapter.getDefaultAdapter(activity) }
     val enabled = remember(tick) { adapter?.isEnabled == true }
-    var saved by remember { mutableStateOf(prefs.getString("badge", null)) }
+    var saved by remember { mutableStateOf(prefs.getString("badge", null)?.let { stored ->
+        // A badge paired before the Keystore was used: protect it in place, no new pairing needed.
+        if (stored.startsWith(PROTECTED)) stored
+        else protect(stored)?.also { prefs.edit { putString("badge", it) } } ?: stored
+    }) }
+    val window = LocalWindowInfo.current
     var first by remember { mutableStateOf<String?>(null) }
     var testing by rememberSaveable { mutableStateOf(false) }
     var mode by remember { mutableStateOf(if (testing && saved != null) Scan.TEST else Scan.HOME) }
@@ -38,9 +66,17 @@ internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, changed: () -
         value.toByteArray()
     }
     fun read(id: ByteArray) {
-        val fingerprint = badgeFingerprint(id, salt)
-        if (fingerprint == null) {
+        // Ignore taps while a dialog covers this screen. The reader stays on: restarting it when the
+        // dialog closes would read a badge that is still against the phone.
+        if (!window.isWindowFocused) return
+        val hash = badgeFingerprint(id, salt)
+        if (hash == null) {
             message = "No usable ID. This badge cannot be paired."
+            return
+        }
+        val fingerprint = protect(hash)
+        if (fingerprint == null) {
+            message = "Secure storage unavailable. Try again."
             return
         }
         when (mode) {

@@ -35,4 +35,26 @@ class BadgeTest {
         assertTrue(arrivalDue(morning, null, null))
         assertFalse(arrivalDue(morning, null, "2026-12-28"))
     }
+
+    @Test fun arrivalWaitsUntilCheckInOpens() {
+        val day = morning.toLocalDate()
+        val opens = day.atTime(6, 50)
+        assertFalse(arrivalDue(opens.minusMinutes(1), null, null))
+        assertTrue(arrivalDue(opens, null, null))
+        assertEquals(opens, nextArrivalCheck(day.atTime(5, 30), null, null))
+        // Before 28 December check-in opened at 6:45
+        assertEquals(LocalDateTime.parse("2026-12-24T06:45"),
+            nextArrivalCheck(LocalDateTime.parse("2026-12-24T06:31"), null, null))
+    }
+
+    @Test fun arrivalChecksRepeatUntilNoon() {
+        val day = morning.toLocalDate()
+        assertEquals(morning.plusMinutes(10), nextArrivalCheck(morning, null, null))
+        assertNull(nextArrivalCheck(day.atTime(11, 50), null, null))
+        assertNull(nextArrivalCheck(day.atTime(13, 0), null, null))
+        assertNull(nextArrivalCheck(morning, null, day.toString()))
+        assertNull(nextArrivalCheck(morning, DayRecord(day, morning, null), null))
+        assertNull(nextArrivalCheck(day.atTime(5, 30), DayRecord(day, null, null, true), null))
+        assertNull(nextArrivalCheck(morning.minusDays(1), null, null))
+    }
 }

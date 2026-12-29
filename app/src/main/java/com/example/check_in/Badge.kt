@@ -19,7 +19,19 @@ internal fun badgeRecord(saved: String?, scanned: String?, now: LocalDateTime, e
     return DayRecord(date, now.truncatedTo(ChronoUnit.MINUTES), null)
 }
 
-internal fun arrivalDue(now: LocalDateTime, existing: DayRecord?, last: String?): Boolean =
+private const val ARRIVAL_RETRY_MINUTES = 10L
+
+private fun arrivalPending(now: LocalDateTime, existing: DayRecord?, last: String?): Boolean =
     Schedule.isWorkday(now.toLocalDate()) && existing == null &&
-        now.toLocalTime() >= LocalTime.of(6, 30) && now.toLocalTime() < LocalTime.NOON &&
-        last != now.toLocalDate().toString()
+        now.toLocalTime() < LocalTime.NOON && last != now.toLocalDate().toString()
+
+/** Whether an arrival may alert now: once per workday, from when check-in opens until noon. */
+internal fun arrivalDue(now: LocalDateTime, existing: DayRecord?, last: String?): Boolean =
+    arrivalPending(now, existing, last) && Schedule.canCheckInAt(now)
+
+/** When to look again after Android reports an arrival: when check-in opens, then every few minutes. */
+internal fun nextArrivalCheck(now: LocalDateTime, existing: DayRecord?, last: String?): LocalDateTime? {
+    if (!arrivalPending(now, existing, last)) return null
+    if (!Schedule.canCheckInAt(now)) return Schedule.earliestCheckIn(now.toLocalDate())
+    return now.plusMinutes(ARRIVAL_RETRY_MINUTES).takeIf { it.toLocalTime() < LocalTime.NOON }
+}

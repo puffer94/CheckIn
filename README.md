@@ -80,6 +80,23 @@ The bell button next to the title opens the **Reminders** screen:
   notifications, exact alarms or battery settings could stop reminders.
 - The ⓘ button next to the title shows the schedule rules.
 
+### Work badge and workplace arrival (optional)
+
+Not in v1.1. Both are off until you set them up, and reminders work without them.
+
+- **Work badge.** Pair an NFC badge with two scans, then tap it on the home screen to check in.
+  It never checks out, never changes a recorded time, and does nothing on weekends or days off.
+  Taps are ignored while a dialog or the map is open. You still need to use the reader at work.
+- **Workplace arrival.** Save your workplace and get one reminder per workday when you are within
+  150 m, from when check-in opens until noon. It never records a time. Android may notice an
+  arrival up to about 30 minutes late.
+
+**Privacy.** Your workplace and a protected fingerprint of the badge ID stay on the phone and are
+left out of backups. Arrival reminders need precise location *all the time*; no route is kept.
+The map loads from OpenStreetMap, which sees your IP address and the area you view. Address
+searches go to the phone's address lookup service, usually Google. **Forget workplace** also
+deletes the saved map images.
+
 ### Notifications
 
 - One notification at a time, re-posted silently if swiped away and kept by "Clear all".
@@ -101,6 +118,9 @@ All the rules live in one pure-Kotlin file, so they are easy to change and unit-
 | `Reminders.kt` | Refresh: works out the phase, shows/clears the notification, schedules the next alarm. Also the receivers for alarms, swipes, the day-off action, reboots and clock changes. |
 | `Notifications.kt` | Builds the countdown notifications (Live Update / progress style). |
 | `ReminderSettings.kt` | The reminder times the user picked (SharedPreferences); nothing saved means the defaults. |
+| `WorkplaceCard.kt`, `Badge.kt` | NFC badge pairing, test mode and check-in; the badge and arrival rules. |
+| `Arrival.kt` | Workplace monitoring, the arrival check and its reminder. |
+| `WorkplaceMap.kt` | The map for picking the workplace, address search and the tile cache. |
 | `MainActivity.kt` | The main screen's state and actions. |
 | `HomeUi.kt` | The main screen's parts: header, progress-ring card, days off, history, warnings. |
 | `Ui.kt` | Shared building blocks: section cards, status pill, progress ring. |

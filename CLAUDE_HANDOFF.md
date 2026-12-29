@@ -21,9 +21,9 @@ and publishing to the owner.
   to check in at both the terminal and in the app. Location must never write
   attendance. Keep scheduled reminders working without either feature.
 - Pilot defaults are a 150 m radius and one arrival alert per weekday from
-  06:30 inclusive to noon exclusive, skipping days off and existing check-ins.
+  when check-in opens (06:50) to noon exclusive, skipping days off and existing check-ins.
   These are initial choices for feedback. Entering earlier and staying inside
-  may produce no alert when the window opens.
+  is checked again when the window opens.
 
 ## Review priorities
 
