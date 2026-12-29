@@ -11,8 +11,9 @@ and publishing to the owner.
 
 - Pair one NFC badge with two separate scans. On the home screen, a matching
   tap records a local check-in. Other badges, repeat taps, test scans, days off
-  and weekends must leave records untouched. From 30 minutes before
-  the checkout time a tap offers a checkout, saved only after confirming.
+  and weekends must leave records untouched. From the checkout time a tap
+  checks out exactly like the button. In the 30 minutes before, and the day
+  after a forgotten checkout, both ask first.
 - The employee still has to use the workplace terminal. CheckIn only compares
   a salted fingerprint of the Android tag ID. It does not read badge contents.
   IDs can be absent, random or shared. This is a convenience feature and cannot

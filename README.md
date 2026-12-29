@@ -6,23 +6,22 @@ pending reminder, it returns silently.
 
 ## Download
 
-**[Download CheckIn v1.1 for Android](https://github.com/puffer94/CheckIn/releases/download/v1.1/CheckIn-v1.1.apk)** · Android 8.0 or newer · [All releases](https://github.com/puffer94/CheckIn/releases)
+**[Download CheckIn v1.2 for Android](https://github.com/puffer94/CheckIn/releases/download/v1.2/CheckIn-v1.2.apk)** · Android 8.0 or newer · [All releases](https://github.com/puffer94/CheckIn/releases)
 
 Open the APK on your phone and allow *Install unknown apps* if prompted.
-If you installed v1.0 from GitHub, choose **Update** to keep your history.
+If you installed an earlier version from GitHub, choose **Update** to keep your history.
 For a first install, follow [Making sure reminders arrive](#making-sure-reminders-arrive).
 
 **New to the app?** The [user guide](docs/USER_GUIDE.md) shows each step with pictures.
 
-## What's new in [v1.1](https://github.com/puffer94/CheckIn/releases/tag/v1.1)
+## What's new in [v1.2](https://github.com/puffer94/CheckIn/releases/tag/v1.2)
 
-- **Custom reminders.** Tap the bell to [choose your reminder times](#your-reminder-times).
-  You can set a check-in reminder for 8:15 or a reminder relative to checkout,
-  such as 20 minutes before your shift ends. Changes take effect immediately.
-- **Redesigned home screen.** A colour-coded ring surrounds the countdown.
-  See your shift status, key times and next reminder at a glance.
-- **Improved dark mode.** The home screen, reminder settings and time picker
-  now share the same indigo theme in light and dark mode.
+- **Work badge (optional).** Tap your NFC badge on your phone to check in, and again when your shift
+  ends to check out. The app only reads the badge and never writes to it.
+- **Workplace arrival (optional).** Pick your workplace on a map and get one reminder when you arrive.
+- **Leaving early.** The app asks first, and you can mark that you had permission.
+- **Leave and return.** Note time away, such as moving from home to the office. Your checkout time
+  stays the same.
 
 ## What it does
 
@@ -50,10 +49,10 @@ For a first install, follow [Making sure reminders arrive](#making-sure-reminder
   and **5 minutes after**.
 - After the checkout time the notification counts down to the latest checkout; past that it
   shows "Past latest checkout". It disappears once you register your checkout.
-- **Leaving early** (not in v1.1): a checkout before your checkout time asks first, and lets you mark
-  that you had permission. The history then shows "Early, with permission".
-- **Leave and return** (not in v1.1): note when you leave and come back, for example to move between
-  home and the office. The shift stays open, so the checkout time and reminders don't change.
+- **Leaving early**: a checkout before your checkout time asks first, and lets you mark that you had
+  permission. The history then shows "Early, with permission".
+- **Leave and return**: note when you leave and come back, for example to move between home and the
+  office. The shift stays open, so the checkout time and reminders don't change.
 
 ### Days off
 
@@ -88,11 +87,11 @@ The bell button next to the title opens the **Reminders** screen:
 
 ### Work badge and workplace arrival (optional)
 
-Not in v1.1. Both are off until you set them up, and reminders work without them.
+Both are off until you set them up, and reminders work without them.
 
 - **Work badge.** Pair an NFC badge with two scans, then tap it on the home screen to check in.
-  From 30 minutes before your checkout time, a tap asks whether to check out and saves only if you
-  confirm. Other taps never change a recorded time, and it never checks in on weekends or days off.
+  Tap it again when your shift ends to check out, just like the button. In the 30 minutes before that
+  the app asks first. Other taps change nothing, and it never checks in on weekends or days off.
   Taps are ignored while a dialog or the map is open. You still need to use the reader at work.
   **CheckIn never writes to your badge.** It only reads the badge's ID, not its contents.
 - **Workplace arrival.** Save your workplace and get one reminder per workday when you are within

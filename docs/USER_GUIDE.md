@@ -25,8 +25,7 @@ example workplace. Times follow the schedule from 28 December 2026.
 3. If a warning card appears on the home screen, follow it. Setting the battery use to
    *Unrestricted* helps reminders arrive on time.
 
-The badge and workplace features are optional. They appear in versions after 1.1, and so do
-**Leave and return** and marking an early checkout as permitted.
+The badge and workplace features are optional. This guide is for version 1.2 or newer.
 
 ## Check in
 
@@ -66,6 +65,9 @@ The card turns amber about 30 minutes before your checkout time. Tap **Check out
 asks first.
 
 A checkout can't be undone in the app.
+
+Forgot to check out? Until check-in opens at 6:50 the next morning, use **Checked out at another time**
+to enter when you left. **Check out now** asks first then, because it would record the current time.
 
 ### Leaving early
 
@@ -120,13 +122,15 @@ uses a simulated tap, because the emulator has no NFC reader.
 **Check in with it:** open CheckIn on the home screen and hold the badge to the phone.
 You'll see "Checked in at" and the time.
 
-**Check out with it:** from 30 minutes before your checkout time, tap the badge again. The app asks
-first and saves only when you tap **Check out**. **Not yet** changes nothing. To leave earlier than
-that, use **Check out early**.
+**Check out with it:** tap the badge again when your shift ends. It works like **Check out now** and
+saves straight away. If you checked in at 7:00, that is from 16:12, and 16:22 at the latest.
 
-<img src="images/badge-checkout.png" width="270" alt="Question asking whether to check out at the time of the badge tap">
+In the 30 minutes before your checkout time the app asks first, because you would be leaving early.
+To leave earlier than that, use **Check out early**.
 
-- Extra taps during your shift change nothing. The app tells you from when the badge can check you out.
+<img src="images/badge-checkout.png" width="270" alt="Home screen after a badge tap, with the message Checked out at 4:13 PM">
+
+- Extra taps during your shift change nothing. The app shows your checkout time.
 - It never checks you in on weekends, days off, or before check-in opens.
 - Taps are ignored while the map or another dialog is open.
 - A badge that is already against the phone when the app opens, for example in the phone case, is
