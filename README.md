@@ -23,7 +23,7 @@ For a first install, follow [Making sure reminders arrive](#making-sure-reminder
 - **Leave and return.** Note time away, such as moving from home to the office. Your checkout time
   stays the same.
 
-[v1.2.1](https://github.com/puffer94/CheckIn/releases/tag/v1.2.1) makes it clearer how to enter a checkout you forgot to record.
+[v1.2.1](https://github.com/puffer94/CheckIn/releases/tag/v1.2.1) shows a single checkout button during your shift, and corrects the message for a checkout time before your check-in.
 
 ## What it does
 

@@ -413,10 +413,11 @@ private fun Actions(
                 val checkIn = if (phase is Phase.Working) phase.checkIn else (phase as Phase.CheckOutDue).checkIn
                 if (phase is Phase.CheckOutDue) {
                     PrimaryAction("Check out now", R.drawable.ic_check_out, color, onClick = onCheckOut)
+                    SecondaryAction("Checked out at another time", Modifier.fillMaxWidth(), R.drawable.ic_schedule, onCheckOutAt)
                 } else {
+                    // A forgotten early checkout can be entered once the shift is nearly over.
                     SecondaryAction("Check out early", Modifier.fillMaxWidth(), R.drawable.ic_check_out, onCheckOut)
                 }
-                SecondaryAction("Checked out at another time", Modifier.fillMaxWidth(), R.drawable.ic_schedule, onCheckOutAt)
                 if (isAway) SecondaryAction("I'm back", Modifier.fillMaxWidth(), R.drawable.ic_check_in, onToggleAway)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     TextButton(onClick = { onEditCheckIn(checkIn) }) { Text("Change check-in") }
