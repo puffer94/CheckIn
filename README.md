@@ -12,6 +12,8 @@ Open the APK on your phone and allow *Install unknown apps* if prompted.
 If you installed v1.0 from GitHub, choose **Update** to keep your history.
 For a first install, follow [Making sure reminders arrive](#making-sure-reminders-arrive).
 
+**New to the app?** The [user guide](docs/USER_GUIDE.md) shows each step with pictures.
+
 ## What's new in [v1.1](https://github.com/puffer94/CheckIn/releases/tag/v1.1)
 
 - **Custom reminders.** Tap the bell to [choose your reminder times](#your-reminder-times).
