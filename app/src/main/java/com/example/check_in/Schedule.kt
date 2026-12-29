@@ -36,6 +36,10 @@ data class DayRecord(
 
     val isOpen: Boolean get() = checkIn != null && checkOut == null
     val leftEarly: Boolean get() = checkIn != null && checkOut != null && checkOut < Schedule.dueTime(checkIn)
+
+    /** Checked out on a later day than the shift ended, so the checkout was probably forgotten. */
+    val leftNextDay: Boolean get() = checkIn != null && checkOut != null &&
+        checkOut.toLocalDate() > Schedule.dueTime(checkIn).toLocalDate()
     val isSkipped: Boolean get() = dayOff && checkIn == null
 }
 

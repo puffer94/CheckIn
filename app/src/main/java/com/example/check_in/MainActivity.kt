@@ -202,7 +202,7 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
         val moved = shift.away.lastOrNull()?.let { it.back ?: it.left }
         if (moved != null && at < moved) return toast("Checkout must be after ${formatTime(moved)}, when you last left or came back")
         val done = shift.copy(checkOut = at)
-        if (done.leftEarly) confirmingOut = done // ask first, and whether it was permitted
+        if (done.leftEarly || done.leftNextDay) confirmingOut = done // ask first: it can't be undone
         else {
             store.save(done)
             changed()
@@ -289,7 +289,7 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
         )
 
         NextReminderChip(next, now)
-        WorkplaceCard(context as ComponentActivity, resumeTick, byDate[now.toLocalDate()], ::changed)
+        WorkplaceCard(context as ComponentActivity, resumeTick, byDate[now.toLocalDate()], ::changed) { checkOutAt(thisMinute()) }
 
         SetupWarnings(
             context, resumeTick,

@@ -232,7 +232,7 @@ private fun awayText(away: Away) =
     if (away.back == null) "Left at ${formatTime(away.left)}"
     else "Away ${formatTime(away.left)} – ${formatTime(away.back)}"
 
-/** Confirms [asked]'s checkout time. Before the end of the shift it also asks about permission. */
+/** Confirms [asked]'s checkout time: before the shift ends, or on a later day if it was forgotten. */
 @Composable
 internal fun CheckOutDialog(asked: DayRecord, onDismiss: () -> Unit, onConfirm: (DayRecord) -> Unit) {
     var permitted by remember(asked) { mutableStateOf(false) }
@@ -251,6 +251,10 @@ internal fun CheckOutDialog(asked: DayRecord, onDismiss: () -> Unit, onConfirm: 
                         Text("I have permission to leave early")
                     }
                 }
+                if (asked.leftNextDay) Text(
+                    "You didn't check out of your last shift, which ended at ${formatTime(Schedule.dueTime(asked.checkIn!!))}. " +
+                        "To enter that time, tap Not yet, then Checked out at another time.",
+                )
                 Text("This ends your shift and can't be undone here. Use the reader at work separately.")
             }
         },

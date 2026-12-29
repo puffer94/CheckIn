@@ -50,7 +50,12 @@ private fun protect(hash: String): String? = runCatching {
 private enum class Scan { HOME, FIRST, LIFT, SECOND, TEST }
 
 @Composable
-internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, today: DayRecord?, changed: () -> Unit) {
+internal fun WorkplaceCard(
+    activity: ComponentActivity, tick: Int, today: DayRecord?,
+    changed: () -> Unit,
+    /** The checkout button's own action, so a badge tap does exactly the same. It may ask first. */
+    checkOut: () -> Unit,
+) {
     val prefs = remember { activity.workPrefs() }
     val adapter = remember { NfcAdapter.getDefaultAdapter(activity) }
     val window = LocalWindowInfo.current
@@ -65,7 +70,6 @@ internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, today: DayRec
     var testing by rememberSaveable { mutableStateOf(false) }
     var mode by remember { mutableStateOf(if (testing && saved != null) Scan.TEST else Scan.HOME) }
     var message by remember { mutableStateOf("") }
-    var checkingOut by remember { mutableStateOf<DayRecord?>(null) }
     val salt = remember {
         val value = prefs.getString("salt", null) ?: SecureRandom().nextLong().toString().also {
             prefs.edit { putString("salt", it) }
@@ -121,17 +125,16 @@ internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, today: DayRec
                 val record = badgeRecord(saved, fingerprint, now, existing)
                 // Today's shift, or yesterday's if it ran past midnight
                 val shift = Schedule.openShift(now, store::get)
-                val out = badgeCheckOut(saved, fingerprint, now, shift)
-                if (out != null) {
+                if (shift != null && badgeChecksOut(saved, fingerprint, now, shift)) {
                     message = ""
-                    checkingOut = shift?.copy(checkOut = out)
+                    checkOut()
+                    store.get(shift.date)?.checkOut?.let { answer("Checked out at " + formatTime(it)) }
                     return
                 }
                 answer(when {
                     saved != fingerprint -> "Different badge. No time recorded."
-                    shift != null -> "Already checked in. Badge checkout from " +
-                        formatTime(badgeCheckOutFrom(shift.checkIn!!)) + "."
-                    existing?.checkIn != null -> "Already checked out. Your times are unchanged."
+                    shift != null -> "Already checked in. Check out at " + formatTime(Schedule.dueTime(shift.checkIn!!)) + "."
+                    existing?.checkOut != null -> "Already checked out at " + formatTime(existing.checkOut) + "."
                     record == null -> "Check-in unavailable now. Check your schedule."
                     else -> {
                         store.save(record)
@@ -179,20 +182,6 @@ internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, today: DayRec
         }
     }
 
-    checkingOut?.let { asked ->
-        CheckOutDialog(
-            asked,
-            onDismiss = { checkingOut = null },
-            onConfirm = { done ->
-                checkingOut = null
-                answer(if (Store(activity).finish(done)) {
-                    changed()
-                    "Checked out at " + formatTime(done.checkOut!!)
-                } else "Nothing changed. Tap your badge again.")
-            },
-        )
-    }
-
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Work badge", style = MaterialTheme.typography.titleMedium)
@@ -206,7 +195,7 @@ internal fun WorkplaceCard(activity: ComponentActivity, tick: Int, today: DayRec
                         Scan.FIRST, Scan.SECOND -> "Hold your badge against the back of your phone."
                         Scan.LIFT -> "Start the second scan once the badge is away."
                         Scan.TEST -> "Test mode. Tap any badge to compare without checking in."
-                        Scan.HOME -> if (saved != null) "Tap your paired badge on this screen to check in here. From 30 min before checkout, a tap asks to check you out. Use the reader at work separately."
+                        Scan.HOME -> if (saved != null) "Tap your paired badge on this screen to check in, and again when your shift ends to check out. Use the reader at work separately."
                             else "Pair one badge in two scans. Only a fingerprint of its NFC ID is saved on this phone."
                     }, style = MaterialTheme.typography.bodyMedium)
                     if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.primary)

@@ -29,18 +29,36 @@ class BadgeTest {
     @Test fun checkOutOnlyFromHalfAnHourBefore() {
         val day = morning.toLocalDate()
         val shift = DayRecord(day, day.atTime(7, 0), null) // checkout time 16:12
-        assertNull(badgeCheckOut(paired, paired, day.atTime(7, 10), shift))
-        assertNull(badgeCheckOut(paired, paired, day.atTime(15, 41, 59), shift))
-        assertEquals(day.atTime(15, 42), badgeCheckOut(paired, paired, day.atTime(15, 42, 30), shift))
-        assertEquals(day.atTime(18, 0), badgeCheckOut(paired, paired, day.atTime(18, 0), shift))
+        assertFalse(badgeChecksOut(paired, paired, day.atTime(7, 10), shift))
+        assertFalse(badgeChecksOut(paired, paired, day.atTime(15, 41, 59), shift))
+        assertTrue(badgeChecksOut(paired, paired, day.atTime(15, 42), shift))
+        assertTrue(badgeChecksOut(paired, paired, day.atTime(18, 0), shift))
         // Another badge, no pairing, no shift, or already checked out
-        assertNull(badgeCheckOut(paired, "other", day.atTime(16, 0), shift))
-        assertNull(badgeCheckOut(null, null, day.atTime(16, 0), shift))
-        assertNull(badgeCheckOut(paired, paired, day.atTime(16, 0), null))
-        assertNull(badgeCheckOut(paired, paired, day.atTime(16, 0), shift.copy(checkOut = day.atTime(15, 50))))
+        assertFalse(badgeChecksOut(paired, "other", day.atTime(16, 0), shift))
+        assertFalse(badgeChecksOut(null, null, day.atTime(16, 0), shift))
+        assertFalse(badgeChecksOut(paired, paired, day.atTime(16, 0), null))
+        assertFalse(badgeChecksOut(paired, paired, day.atTime(16, 0), shift.copy(checkOut = day.atTime(15, 50))))
         // A shift that runs past midnight
         val late = DayRecord(day, day.atTime(15, 30), null)
-        assertEquals(day.plusDays(1).atTime(0, 20), badgeCheckOut(paired, paired, day.plusDays(1).atTime(0, 20), late))
+        assertTrue(badgeChecksOut(paired, paired, day.plusDays(1).atTime(0, 20), late))
+    }
+
+    /** These two decide whether a checkout is asked about first, by the button and the badge alike. */
+    @Test fun asksOnlyBeforeTheCheckoutTimeOrTheNextDay() {
+        val day = morning.toLocalDate()
+        fun asks(checkIn: LocalDateTime, checkOut: LocalDateTime) =
+            DayRecord(day, checkIn, checkOut).let { it.leftEarly || it.leftNextDay }
+        val checkIn = day.atTime(7, 0) // checkout time 16:12, latest 16:22
+        assertTrue(asks(checkIn, day.atTime(15, 42)))
+        assertTrue(asks(checkIn, day.atTime(16, 11)))
+        for (at in listOf(day.atTime(16, 12), day.atTime(16, 22), day.atTime(19, 0), day.atTime(23, 59)))
+            assertFalse(asks(checkIn, at))
+        // Forgotten yesterday, then a tap before check-in opens: probably meant as today's check-in
+        assertTrue(asks(checkIn, day.plusDays(1).atTime(6, 45)))
+        // A shift that ends after midnight isn't late then
+        assertTrue(asks(day.atTime(15, 30), day.plusDays(1).atTime(0, 20)))
+        assertFalse(asks(day.atTime(15, 30), day.plusDays(1).atTime(0, 45)))
+        assertFalse(DayRecord(day, checkIn, null).leftNextDay)
     }
 
     @Test fun leavingEarlyIsBeforeTheCheckoutTime() {
