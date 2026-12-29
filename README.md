@@ -1,14 +1,26 @@
 # CheckIn
 
-An Android app that reminds you to check in and out of work, Monday to Friday.
-It nags until you register: the reminder notification can't be swiped away, and only goes
-once you tap it and record your time in the app.
+CheckIn reminds you to check in and out of work Monday to Friday. Record your start
+time to see when your shift ends and how long you have left. If you swipe away a
+pending reminder, it returns silently.
 
 ## Download
 
-Get the latest APK from the [Releases page](https://github.com/puffer94/CheckIn/releases/latest),
-copy it to your phone and open it (allow *Install unknown apps* when asked). Requires Android 8.0 or newer.
-Then follow [Making sure reminders arrive](#making-sure-reminders-arrive).
+**[Download CheckIn v1.1 for Android](https://github.com/puffer94/CheckIn/releases/download/v1.1/CheckIn-v1.1.apk)** · Android 8.0 or newer · [All releases](https://github.com/puffer94/CheckIn/releases)
+
+Open the APK on your phone and allow *Install unknown apps* if prompted.
+If you installed v1.0 from GitHub, choose **Update** to keep your history.
+For a first install, follow [Making sure reminders arrive](#making-sure-reminders-arrive).
+
+## What's new in [v1.1](https://github.com/puffer94/CheckIn/releases/tag/v1.1)
+
+- **Custom reminders.** Tap the bell to [choose your reminder times](#your-reminder-times).
+  You can set a check-in reminder for 8:15 or a reminder relative to checkout,
+  such as 20 minutes before your shift ends. Changes take effect immediately.
+- **Redesigned home screen.** A colour-coded ring surrounds the countdown.
+  See your shift status, key times and next reminder at a glance.
+- **Improved dark mode.** The home screen, reminder settings and time picker
+  now share the same indigo theme in light and dark mode.
 
 ## What it does
 
