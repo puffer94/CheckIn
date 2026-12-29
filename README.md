@@ -89,6 +89,7 @@ Not in v1.1. Both are off until you set them up, and reminders work without them
 - **Work badge.** Pair an NFC badge with two scans, then tap it on the home screen to check in.
   It never checks out, never changes a recorded time, and does nothing on weekends or days off.
   Taps are ignored while a dialog or the map is open. You still need to use the reader at work.
+  **CheckIn never writes to your badge.** It only reads the badge's ID, not its contents.
 - **Workplace arrival.** Save your workplace and get one reminder per workday when you are within
   150 m, from when check-in opens until noon. It never records a time. Android may notice an
   arrival up to about 30 minutes late.

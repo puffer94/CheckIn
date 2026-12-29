@@ -82,6 +82,9 @@ Scroll down on the home screen. **Add days off** picks one day or a range, and â
 Tap your NFC badge on your phone to check in. Your phone needs NFC. There are no pictures of
 this part, because the emulator has no NFC reader.
 
+> **CheckIn never writes to your badge.** It only reads the badge's ID. Pairing, testing and
+> forgetting a badge change only what is saved on your phone, so the badge stays as it was.
+
 **Pair your badge**
 
 1. On the home screen, scroll to **Work badge**. If you see **Turn on NFC**, do that first.
@@ -131,8 +134,9 @@ Android may notice your arrival up to about 30 minutes late, so keep your normal
 ## Questions and problems
 
 **Can this damage or change my badge?**
-No. The app only reads the badge's ID and never writes to it. It keeps a protected fingerprint of
-the ID on your phone, not the ID itself.
+No. The app only reads the badge's ID. It never writes to the badge or opens its contents, and
+uninstalling the app doesn't affect it. Your phone keeps a protected fingerprint of the ID, not
+the ID itself.
 
 **The badge can't be paired.**
 Some badges use a new ID each time, and some phones can't read every type. Use **Check in now**.
