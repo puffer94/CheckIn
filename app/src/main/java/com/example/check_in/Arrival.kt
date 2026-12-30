@@ -292,9 +292,9 @@ internal fun ArrivalSettings(activity: ComponentActivity, tick: Int) {
             onDispose { signal.cancel() }
         }
     }
-    Text("Workplace arrival", style = MaterialTheme.typography.titleMedium)
-    Text("Remind me to use the work reader and check in here when I arrive within 150 m, once on workdays from " +
-        "${formatTime(Schedule.earliestCheckIn(LocalDate.now()))} (when check-in opens) to noon.",
+    Text("Arrival reminder", style = MaterialTheme.typography.titleMedium)
+    Text("Reminds you to check in when you get within 150 m of work. Once per workday, from " +
+        "${formatTime(Schedule.earliestCheckIn(LocalDate.now()))} to noon.",
         style = MaterialTheme.typography.bodyMedium)
     if (!locating) OutlinedButton(onClick = {
         if (prefs.getBoolean("mapNotice", false)) picking = true else notice = true
@@ -305,7 +305,8 @@ internal fun ArrivalSettings(activity: ComponentActivity, tick: Int) {
         TextButton(onClick = { setup = true }) { Text("Use current location") }
         return
     }
-    Text("Android needs precise location even when CheckIn is closed. The app stores one workplace on this phone and keeps no route history.",
+    Text("Why location? To notice that you've arrived, Android needs your precise location all the time, even when " +
+        "CheckIn is closed. It's used for nothing else. Only your workplace is saved, on this phone, and no route.",
         style = MaterialTheme.typography.bodySmall)
     if (saved) Text("Workplace saved" + if (!alerts || !locationOn || !background || error.isNotEmpty())
         " · Arrival reminders paused" else "")

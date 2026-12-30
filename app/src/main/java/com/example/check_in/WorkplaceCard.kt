@@ -182,11 +182,20 @@ internal fun WorkplaceCard(
         }
     }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Work badge", style = MaterialTheme.typography.titleMedium)
+    // Folded away until the user wants or uses one of them: CheckIn works without.
+    var open by rememberSaveable { mutableStateOf(saved != null || prefs.contains("lat")) }
+    SectionCard(
+        "Optional extras", R.drawable.ic_add,
+        subtitle = if (adapter == null) "A reminder when you arrive at work" else "Tap in with your work badge, or get a reminder when you arrive",
+    ) {
+        if (!open) {
+            FilledTonalButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Set up") }
+            return@SectionCard
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (adapter != null) Text("Work badge", style = MaterialTheme.typography.titleMedium)
             when {
-                adapter == null -> Text("This device has no NFC reader.")
+                adapter == null -> Unit
                 !enabled -> TextButton(onClick = { activity.startActivity(Intent(Settings.ACTION_NFC_SETTINGS)) }) {
                     Text("Turn on NFC")
                 }
@@ -220,8 +229,9 @@ internal fun WorkplaceCard(
                     }
                 }
             }
-            HorizontalDivider()
+            if (adapter != null) HorizontalDivider()
             ArrivalSettings(activity, tick)
+            if (mode == Scan.HOME) TextButton(onClick = { open = false }) { Text("Hide") }
         }
     }
 }

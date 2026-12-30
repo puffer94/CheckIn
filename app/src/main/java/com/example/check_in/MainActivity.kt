@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -44,6 +43,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationManagerCompat
 import com.example.check_in.ui.theme.CheckinTheme
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -76,6 +76,9 @@ class MainActivity : ComponentActivity() {
         /** True while the app is in front, when an arrival alert would only repeat the screen. */
         internal var visible = false
             private set
+
+        /** A reminder's "Check in now" or "Check out now", to do as soon as the home screen shows. */
+        internal var answer by mutableStateOf<Answer?>(null)
     }
 
     /** Bumped on every resume so the screen re-reads records and permissions. */
@@ -90,16 +93,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Not again on rotation: a second refusal is final.
-        if (savedInstanceState == null &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsAllowed(this)) {
-            askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+        val settings = ReminderSettings(this)
+        // Say why before Android asks. Only once: after a refusal the home screen offers it instead.
+        val asks = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        var welcoming by mutableStateOf(asks && !notificationsAllowed(this) && !settings.isHidden("welcome"))
         setContent {
             CheckinTheme {
+                if (welcoming) WelcomeDialog(onContinue = {
+                    welcoming = false
+                    settings.hide("welcome")
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                })
                 // Keeps the home screen's state, such as badge test mode, while Reminders is open.
                 val screens = rememberSaveableStateHolder()
                 var showingReminders by rememberSaveable { mutableStateOf(false) }
+                LaunchedEffect(answer) { if (answer != null) showingReminders = false }
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
                     containerColor = MaterialTheme.colorScheme.surface,
@@ -126,7 +136,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         visible = true
-        AlarmService.appOpened { visible }
+        // Still ringing: show the alarm with its Stop button, rather than just going quiet.
+        if (AlarmService.current != null) startActivity(AlarmActivity.intent(this))
         Reminders.refresh(this, alert = false)
         resumeTick++
     }
@@ -137,10 +148,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun notificationsAllowed(context: Context) =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
-        PackageManager.PERMISSION_GRANTED
+private fun notificationsAllowed(context: Context) = NotificationManagerCompat.from(context).areNotificationsEnabled()
 
 private fun batteryUnrestricted(context: Context) =
     context.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(context.packageName)
@@ -199,12 +207,20 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
 
     var confirmingOut by remember { mutableStateOf<DayRecord?>(null) }
 
+    /** Why [shift] can't have ended at [at], or null if it can. */
+    fun problemWith(shift: DayRecord, at: LocalDateTime): String? {
+        val moved = shift.away.lastOrNull()?.let { it.back ?: it.left }
+        return when {
+            at <= shift.checkIn!! -> "Checkout must be after your check-in"
+            at > LocalDateTime.now().plusMinutes(1) -> "That time hasn't happened yet"
+            moved != null && at < moved -> "Checkout must be after ${formatTime(moved)}, when you last left or came back"
+            else -> null
+        }
+    }
+
     fun checkOutAt(at: LocalDateTime) {
         val shift = Schedule.openShift(LocalDateTime.now(), store::get) ?: return
-        if (at <= shift.checkIn!!) return toast("Checkout must be after your check-in")
-        if (at > LocalDateTime.now().plusMinutes(1)) return toast("That time hasn't happened yet")
-        val moved = shift.away.lastOrNull()?.let { it.back ?: it.left }
-        if (moved != null && at < moved) return toast("Checkout must be after ${formatTime(moved)}, when you last left or came back")
+        problemWith(shift, at)?.let { return toast(it) }
         val done = shift.copy(checkOut = at)
         if (done.leftEarly || done.leftNextDay) confirmingOut = done // ask first: it can't be undone
         else {
@@ -223,16 +239,64 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
         )
     }
 
+    // A reminder's button does the same as the one here.
+    LaunchedEffect(MainActivity.answer) {
+        val answer = MainActivity.answer ?: return@LaunchedEffect
+        MainActivity.answer = null
+        val at = thisMinute()
+        if (answer == Answer.CHECK_IN) {
+            if (store.get(at.toLocalDate())?.checkIn != null) return@LaunchedEffect
+            checkInAt(at)
+            if (store.get(at.toLocalDate())?.checkIn == at) toast("Checked in at ${formatTime(at)}")
+        } else {
+            val shift = Schedule.openShift(at, store::get) ?: return@LaunchedEffect
+            checkOutAt(at)
+            store.get(shift.date)?.checkOut?.let { toast("Checked out at ${formatTime(it)}") }
+        }
+    }
+
     fun toggleAway() {
         val shift = Schedule.openShift(LocalDateTime.now(), store::get) ?: return
-        store.save(if (shift.isAway) shift.comeBack(thisMinute()) else shift.leave(thisMinute()))
+        val at = thisMinute()
+        val now = if (shift.isAway) shift.comeBack(at) else shift.leave(at)
+        store.save(now)
         changed()
+        val due = "Your checkout time is still ${formatTime(Schedule.dueTime(shift.checkIn!!))}."
+        toast(when {
+            now.isAway -> "Left at ${formatTime(at)}. $due"
+            now.away.size < shift.away.size -> "Nothing noted. $due"
+            else -> "Back at ${formatTime(at)}. $due"
+        })
+    }
+
+    var undoing by remember { mutableStateOf<DayRecord?>(null) }
+    undoing?.let { shift ->
+        AlertDialog(
+            onDismissRequest = { undoing = null },
+            title = { Text("Remove your check-in?") },
+            text = { Text("Your ${formatTime(shift.checkIn!!)} check-in will be deleted. To correct the time instead, use Change check-in.") },
+            confirmButton = { TextButton(onClick = { undoing = null; store.delete(shift.date); changed() }) { Text("Remove") } },
+            dismissButton = { TextButton(onClick = { undoing = null }) { Text("Keep it") } },
+        )
     }
 
     fun pickCheckOut() {
         val shift = Schedule.openShift(LocalDateTime.now(), store::get) ?: return
         pickTime(context, LocalTime.now(), "When did you check out?") {
             checkOutAt(Schedule.pickedCheckOut(shift.checkIn!!, it, LocalDateTime.now()))
+        }
+    }
+
+    /** A checkout forgotten on an earlier day, starting from when that shift ended. */
+    fun addCheckOut(shift: DayRecord) {
+        val checkIn = shift.checkIn ?: return
+        pickTime(context, Schedule.dueTime(checkIn).toLocalTime(), "When did you check out on ${formatDayMonth(checkIn)}?") {
+            val done = shift.copy(checkOut = Schedule.pickedCheckOut(checkIn, it, LocalDateTime.now()))
+            val problem = if (done.leftNextDay) "Checkout must be after your check-in. Check AM and PM."
+                else problemWith(shift, done.checkOut!!)
+            if (problem != null) return@pickTime toast(problem)
+            store.save(done)
+            changed()
         }
     }
 
@@ -271,6 +335,12 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
         if (showingInfo) ScheduleInfoDialog(times, onDismiss = { showingInfo = false })
         HomeHeader(now, onOpenReminders = onOpenReminders, onOpenInfo = { showingInfo = true })
 
+        SetupCards(
+            context, resumeTick,
+            notifications = remember(resumeTick) { notificationsAllowed(context) },
+            battery = remember(resumeTick) { batteryUnrestricted(context) },
+        )
+
         HeroCard(
             phase = phase,
             away = (Schedule.openShift(now, byDate::get) ?: byDate[now.toLocalDate()])?.away.orEmpty(),
@@ -281,9 +351,7 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
             onCheckOut = { checkOutAt(thisMinute()) },
             onCheckOutAt = ::pickCheckOut,
             onEditCheckIn = { checkIn -> pickCheckIn(checkIn.toLocalTime(), checkIn.toLocalDate()) },
-            onUndoCheckIn = {
-                Schedule.openShift(LocalDateTime.now(), store::get)?.let { store.delete(it.date); changed() }
-            },
+            onUndoCheckIn = { undoing = Schedule.openShift(LocalDateTime.now(), store::get) },
             onToggleAway = ::toggleAway,
             onSkipToday = { setDayOff(LocalDate.now(), true) },
             onWorkToday = { setDayOff(LocalDate.now(), false) },
@@ -291,12 +359,6 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
 
         NextReminderChip(next, now)
         WorkplaceCard(context as ComponentActivity, resumeTick, byDate[now.toLocalDate()], ::changed) { checkOutAt(thisMinute()) }
-
-        SetupWarnings(
-            context, resumeTick,
-            notifications = remember(resumeTick) { notificationsAllowed(context) },
-            battery = remember(resumeTick) { batteryUnrestricted(context) },
-        )
 
         DaysOffCard(
             records = records,
@@ -306,11 +368,25 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
         )
 
         val past = records.filter { it.date <= now.toLocalDate() && (it.checkIn != null || it.dayOff) }
-        if (past.isNotEmpty()) HistoryCard(past)
+        if (past.isNotEmpty()) HistoryCard(past, Schedule.openShift(now, byDate::get)?.date, ::addCheckOut)
     }
 }
 
-/** The rules the reminders follow, behind the ⓘ button next to the title. */
+/** Shown before Android's own question, which doesn't say what notifications are for. */
+@Composable
+private fun WelcomeDialog(onContinue: () -> Unit) = AlertDialog(
+    onDismissRequest = {},
+    title = { Text("Welcome to CheckIn") },
+    text = {
+        Text(
+            "CheckIn reminds you to check in and out of work.\n\n" +
+                "The reminders are notifications, so please allow those next. Anything else it may ask for is optional.",
+        )
+    },
+    confirmButton = { TextButton(onClick = onContinue) { Text("Continue") } },
+)
+
+/** The rules the reminders follow and why permissions are needed, behind the ⓘ button next to the title. */
 @Composable
 private fun ScheduleInfoDialog(times: ReminderTimes, onDismiss: () -> Unit) {
     val today = LocalDateTime.now().toLocalDate()
@@ -319,7 +395,7 @@ private fun ScheduleInfoDialog(times: ReminderTimes, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(painterResource(R.drawable.ic_info), contentDescription = null) },
-        title = { Text("Schedule (Mon–Fri)") },
+        title = { Text("How CheckIn works") },
         text = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
@@ -327,8 +403,9 @@ private fun ScheduleInfoDialog(times: ReminderTimes, onDismiss: () -> Unit) {
             ) {
                 InfoSection(
                     "Check-in",
-                    "Window 07:00 – 10:00. Earliest check-in " +
-                        "${formatTime(Schedule.earliestCheckIn(today))}; the shift is counted from 07:00.",
+                    "Monday to Friday, ${formatTimeOfDay(Schedule.WINDOW_START)} – ${formatTimeOfDay(Schedule.WINDOW_END)}. " +
+                        "You can check in from ${formatTime(Schedule.earliestCheckIn(today))}, but the shift is counted from " +
+                        "${formatTimeOfDay(Schedule.WINDOW_START)}.",
                     "Reminders at " + times.checkIn.joinToString(", ") { formatTimeOfDay(it) } + ".",
                 )
                 InfoSection(
@@ -354,6 +431,16 @@ private fun ScheduleInfoDialog(times: ReminderTimes, onDismiss: () -> Unit) {
                 InfoSection(
                     "Your reminders",
                     "Change the times with the bell button next to the title.",
+                )
+                InfoSection(
+                    "What it asks for, and why",
+                    "Notifications and alarms: needed. They are the reminders.",
+                    "Lock screen: optional. Lets the alarm open while your phone is locked.",
+                    "Battery, Unrestricted: optional. Only helps on phones that put apps to sleep.",
+                    "Location: only if you turn on the arrival reminder. It is used to notice that you are at work, " +
+                        "even when CheckIn is closed. No route is kept.",
+                    "NFC: only to read your work badge, if you pair one.",
+                    "Internet: only for the map where you pick your workplace.",
                 )
             }
         },

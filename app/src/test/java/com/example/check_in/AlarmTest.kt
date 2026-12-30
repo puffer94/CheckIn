@@ -2,6 +2,7 @@ package com.example.check_in
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -20,6 +21,27 @@ class AlarmTest {
             listOf(-5, 0, 5),
             Schedule.CHECK_OUT_REMINDERS.map { it.toMinutes().toInt() }.filter { Schedule.alarmByDefault(it) },
         )
+    }
+
+    @Test
+    fun alarmOffersWhatCanBeDoneNow() {
+        fun at(h: Int, m: Int) = day.atTime(h, m)
+        val waiting = Phase.AwaitingCheckIn(at(10, 0))
+        val alarm = Notifications.alarmText(waiting, at(9, 45), at(9, 55))!!
+        assertEquals(Answer.CHECK_IN, alarm.answer)
+        assertEquals("Closes at " + formatTime(at(10, 0)), alarm.text)
+        assertEquals("Next reminder " + formatTime(at(9, 55)), alarm.note)
+        // Tomorrow's reminder isn't worth a mention
+        assertNull(Notifications.alarmText(waiting, at(9, 55), day.plusDays(1).atTime(7, 0))!!.note)
+
+        // Check in at 7:00: checkout 16:12, latest 16:22
+        val leaving = Phase.CheckOutDue(at(7, 0), at(16, 12))
+        val before = Notifications.alarmText(leaving, at(16, 7), at(16, 12))!!
+        assertNull(before.answer) // checking out now would be leaving early
+        assertEquals("Check out at " + formatTime(at(16, 12)), before.title)
+        assertEquals("Latest checkout " + formatTime(at(16, 22)), before.text)
+        for (m in listOf(12, 17, 30)) assertEquals(Answer.CHECK_OUT, Notifications.alarmText(leaving, at(16, m), null)!!.answer)
+        assertNull(Notifications.alarmText(Phase.DayOff, at(9, 45), null))
     }
 
     @Test

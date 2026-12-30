@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.example.check_in.ui.theme.DarkStatus
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -29,8 +30,9 @@ object Reminders {
      *   or as a normal notification if the user chose that for it or Android doesn't allow alarms.
      * @param firedFor the reminder time the alarm was set for, so an alarm delivered a few
      *   milliseconds early still counts as that reminder.
+     * @param afterAlarm an alarm just ended: the notification takes its place, without a sound.
      */
-    fun refresh(context: Context, alert: Boolean, firedFor: LocalDateTime? = null) {
+    fun refresh(context: Context, alert: Boolean, firedFor: LocalDateTime? = null, afterAlarm: Boolean = false) {
         val store = Store(context)
         val clock = LocalDateTime.now()
         if (store.get(clock.toLocalDate()) != null) ArrivalReceiver.clear(context)
@@ -42,12 +44,12 @@ object Reminders {
         val times = settings.times()
         val phase = Schedule.phase(now, store::get, times)
         val next = Schedule.nextReminder(now, store::get, times)
-        val alarm = Notifications.alarmText(context, phase, now, next, times)
+        val alarm = Notifications.alarmText(phase, now, next)
         if (alarm == null) AlarmService.stop() // checked in or out, or a day off
-        val ringing = ring && alarm != null &&
-            ringsLikeAlarm(phase, firedFor ?: now, settings.checkIn(), settings.checkOut()) &&
-            AlarmService.start(context, alarm)
-        Notifications.show(context, phase, now, next, alert = ring && !ringing, times)
+        if (ring && alarm != null && ringsLikeAlarm(phase, firedFor ?: now, settings.checkIn(), settings.checkOut())) {
+            AlarmService.start(context, alarm) // if it can't, the notification below rings instead
+        }
+        if (AlarmService.current == null) Notifications.show(context, phase, now, next, alert = ring, afterAlarm, times)
         schedule(context, next)
         scheduleTick(context, if (Notifications.isShown(phase)) now.plusMinutes(5) else null)
     }
@@ -126,7 +128,7 @@ class AlarmReceiver : BroadcastReceiver() {
             Reminders.ACTION_DISMISSED, Reminders.ACTION_TICK -> Reminders.refresh(context, alert = false)
             Reminders.ACTION_STOP_ALARM -> AlarmService.stop()
             Reminders.ACTION_TEST_ALARM ->
-                AlarmService.start(context, AlarmText("Test alarm", "This is how your reminders will ring."))
+                AlarmService.start(context, AlarmText("Test alarm", "This is how your reminders will ring.", DarkStatus.calm))
             // "Not working today" on the check-in notification
             Reminders.ACTION_DAY_OFF -> {
                 intent.getStringExtra(Reminders.EXTRA_DATE)?.let { date ->
