@@ -6,7 +6,7 @@ pending reminder, it returns silently.
 
 ## Download
 
-**[Download CheckIn v1.3 for Android](https://github.com/puffer94/CheckIn/releases/download/v1.3/CheckIn-v1.3.apk)** · Android 8.0 or newer · [All releases](https://github.com/puffer94/CheckIn/releases)
+**[Download CheckIn v1.4 for Android](https://github.com/puffer94/CheckIn/releases/download/v1.4/CheckIn-v1.4.apk)** · Android 8.0 or newer · [All releases](https://github.com/puffer94/CheckIn/releases)
 
 Open the APK on your phone and allow *Install unknown apps* if prompted.
 If you installed an earlier version from GitHub, choose **Update** to keep your history.
@@ -14,17 +14,17 @@ For a first install, follow [Making sure reminders arrive](#making-sure-reminder
 
 **New to the app?** The [user guide](docs/USER_GUIDE.md) shows each step with pictures.
 
-## What's new in [v1.3](https://github.com/puffer94/CheckIn/releases/tag/v1.3)
+## What's new in [v1.4](https://github.com/puffer94/CheckIn/releases/tag/v1.4)
 
-- **Reminders that ring.** From 9:45, and from 5 minutes before checkout, CheckIn rings like an alarm
-  clock, even on silent. You can [change this for each reminder](#your-reminder-times).
-- **One checkout button.** During your shift you only see **Check out early**.
+- **A clear alarm.** A calm full screen with a large clock and **Stop**. Unlocking no longer silences it.
+- **The same buttons on every reminder.** **Check in now** or **Check out now** records the time.
+- **Permissions explained.** CheckIn says [what each one is for](#permissions-and-privacy), and **Not now**
+  is respected.
+- **Forgotten checkouts** can be added later from the history.
 
-New in [v1.2](https://github.com/puffer94/CheckIn/releases/tag/v1.2): a work badge, workplace arrival
+New in [v1.3](https://github.com/puffer94/CheckIn/releases/tag/v1.3): reminders that ring like an alarm
+clock. New in [v1.2](https://github.com/puffer94/CheckIn/releases/tag/v1.2): a work badge, arrival
 reminders, leaving early with permission, and leave and return.
-
-**Coming in 1.4:** a clearer alarm that is easy to stop, **Check in now** on every reminder, and a plain
-explanation of every permission. The rest of this page already describes 1.4.
 
 ## What it does
 
