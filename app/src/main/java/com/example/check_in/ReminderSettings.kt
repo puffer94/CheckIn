@@ -1,6 +1,7 @@
 package com.example.check_in
 
 import android.content.Context
+import android.net.Uri
 import androidx.core.content.edit
 import java.time.Duration
 import java.time.LocalDateTime
@@ -45,6 +46,11 @@ internal fun ringsLikeAlarm(
 class ReminderSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("reminders", Context.MODE_PRIVATE)
 
+    /** The alarm sound picked in Android's sound picker, or null for the phone's default alarm sound. */
+    var alarmSound: Uri?
+        get() = prefs.getString(KEY_SOUND, null)?.let(Uri::parse)
+        set(value) = prefs.edit { if (value == null) remove(KEY_SOUND) else putString(KEY_SOUND, value.toString()) }
+
     /** Whether any reminder that is on rings like an alarm, so its phone settings matter. */
     fun anyAlarm(): Boolean = checkIn().any { it.on && it.alarm } || checkOut().any { it.on && it.alarm }
 
@@ -78,6 +84,7 @@ class ReminderSettings(context: Context) {
     }
 
     private companion object {
+        const val KEY_SOUND = "alarmSound"
         const val KEY_IN = "checkIn"
         const val KEY_OUT = "checkOut"
     }

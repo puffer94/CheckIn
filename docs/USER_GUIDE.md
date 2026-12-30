@@ -100,7 +100,8 @@ add your own. At least one check-in and one checkout reminder must stay on.
 **Reset to default** brings back the original times.
 
 Tap **Alarm** or **Notification** under a reminder to switch between them. A notification follows
-your phone's sound mode. **Test the alarm** rings after 10 seconds, so you can
+your phone's sound mode. **Sound** picks any alarm sound on your
+phone. **Test the alarm** rings after 10 seconds, so you can
 lock the phone and check it.
 
 ## Days off and history

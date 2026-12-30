@@ -199,10 +199,11 @@ class AlarmService : Service() {
         super.onDestroy()
     }
 
-    /** The phone's alarm sound, or the next best one if that is missing or unreadable. */
+    /** The sound the user picked, else the phone's alarm sound, or the next best one that can be played. */
     private fun play(): MediaPlayer? {
         val types = listOf(RingtoneManager.TYPE_ALARM, RingtoneManager.TYPE_RINGTONE, RingtoneManager.TYPE_NOTIFICATION)
-        for (uri in types.mapNotNull { RingtoneManager.getDefaultUri(it) }) {
+        val sounds = listOfNotNull(ReminderSettings(this).alarmSound) + types.mapNotNull { RingtoneManager.getDefaultUri(it) }
+        for (uri in sounds) {
             val candidate = MediaPlayer()
             try {
                 candidate.setAudioAttributes(attributes)

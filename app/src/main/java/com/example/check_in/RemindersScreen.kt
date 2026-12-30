@@ -1,7 +1,16 @@
 package com.example.check_in
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -41,7 +50,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.IntentCompat
 import java.time.LocalDateTime
 import java.time.LocalTime
 
@@ -64,6 +75,20 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     var checkOut by remember { mutableStateOf(settings.checkOut()) }
     var addingCheckOut by remember { mutableStateOf(false) }
     var confirmingReset by remember { mutableStateOf(false) }
+    var sound by remember { mutableStateOf(settings.alarmSound) }
+    val pickSound = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val picked = result.data?.let {
+            IntentCompat.getParcelableExtra(it, RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+        }
+        if (picked != null && picked != Settings.System.DEFAULT_ALARM_ALERT_URI && !canPlay(context, picked)) {
+            Toast.makeText(context, "CheckIn can't play that sound. Pick another one.", Toast.LENGTH_LONG).show()
+        } else {
+            // The default is saved as nothing, so it follows the phone if that changes.
+            settings.alarmSound = picked.takeIf { it != Settings.System.DEFAULT_ALARM_ALERT_URI }
+            sound = settings.alarmSound
+        }
+    }
     BackHandler(onBack = onBack)
 
     fun toast(text: String) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
@@ -119,6 +144,23 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         )
 
         AlarmSection(
+            soundName = remember(sound) { soundName(context, sound) },
+            onPickSound = {
+                val current = sound ?: Settings.System.DEFAULT_ALARM_ALERT_URI
+                try {
+                    pickSound.launch(
+                        Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                            .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                            .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "Alarm sound")
+                            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
+                            .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
+                            .putExtra(RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, Settings.System.DEFAULT_ALARM_ALERT_URI)
+                            .putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, current),
+                    )
+                } catch (_: ActivityNotFoundException) {
+                    toast("This phone has no sound picker")
+                }
+            },
             onTest = {
                 if (AlarmService.canRing(context)) {
                     Reminders.scheduleTest(context, LocalDateTime.now().plusSeconds(10))
@@ -203,16 +245,26 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** What "Alarm" means, and a way to hear it before relying on it. */
+private fun canPlay(context: Context, sound: Uri): Boolean =
+    runCatching { context.contentResolver.openAssetFileDescriptor(sound, "r")?.use { true } }.getOrNull() == true
+
+private fun soundName(context: Context, sound: Uri?): String =
+    if (sound == null) "Phone's default"
+    else runCatching { RingtoneManager.getRingtone(context, sound)?.getTitle(context) }.getOrNull() ?: "Custom sound"
+
+/** What "Alarm" means, its sound, and a way to hear it before relying on it. */
 @Composable
-private fun AlarmSection(onTest: () -> Unit) {
+private fun AlarmSection(soundName: String, onPickSound: () -> Unit, onTest: () -> Unit) {
     SectionCard("Alarm or notification", R.drawable.ic_reminders) {
         Text(
-            "Alarm rings at alarm volume, even on vibrate or silent, until you stop it. " +
+            "Alarm rings at alarm volume, even on vibrate or silent, until you stop it or for 1 minute. " +
                 "Notification follows your phone's sound mode. Tap the word under a reminder to switch.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        OutlinedButton(onClick = onPickSound, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text("Sound: $soundName", maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
         FilledTonalButton(onClick = onTest, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text("Test the alarm")
         }
