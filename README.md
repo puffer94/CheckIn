@@ -23,6 +23,9 @@ For a first install, follow [Making sure reminders arrive](#making-sure-reminder
 - **Leave and return.** Note time away, such as moving from home to the office. Your checkout time
   stays the same.
 
+**Coming in 1.3:** the last reminders ring like an alarm clock, and there is a single checkout button
+during your shift. The rest of this page already describes 1.3.
+
 ## What it does
 
 ### Check-in
@@ -113,9 +116,9 @@ deletes the saved map images.
   Older Android shows a plain progress bar.
 - Each reminder is set to **Alarm** or **Notification** on the Reminders screen. By default the
   early ones are notifications, and those from 9:45 and from 5 minutes before checkout are alarms.
-  - *Alarm* plays the phone's alarm sound, or one you pick, at alarm volume with vibration, even on vibrate or
-    silent, and opens over the lock screen. It rings until you press Stop, open CheckIn or
-    check in or out, and stops by itself after 1 minute. During a call it only vibrates.
+  - *Alarm* plays the phone's alarm sound, or one you pick, at alarm volume with vibration, even on
+    vibrate or silent, and opens over the lock screen. It rings until you press Stop, open CheckIn
+    or check in or out, and stops by itself after 1 minute. During a call it only vibrates.
   - *Notification* sounds once (channel *Reminders*) and follows the phone's sound mode.
 - Refreshes in between are silent (channel *Pending check-in/out*).
 
