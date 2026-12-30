@@ -145,6 +145,9 @@ next reminder; that alarm does the same when it fires. Alarm-clock alarms go off
 even in Doze. A second, non-waking alarm refreshes the progress bar every 5 minutes, only
 while the screen is on.
 
+For an audit of battery use, background activity, location and data, see
+[Battery, background activity, location and data](docs/BATTERY_AND_DATA.md).
+
 **Edge cases handled**
 
 - A forgotten checkout is dropped when the next day's check-in opens.
