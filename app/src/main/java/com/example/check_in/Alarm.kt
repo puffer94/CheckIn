@@ -19,6 +19,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -82,6 +83,10 @@ class AlarmService : Service() {
         const val MAX_RING_MS = 60_000L
         private val VIBRATION = longArrayOf(0, 600, 600)
 
+        /** How long the alarm screen may take to show after an alarm turns the screen on. */
+        private const val WAKE_MS = 5_000L
+        private var wakingUntil = 0L
+
         /** The alarm that is ringing or about to, or null. The alarm screen closes when it clears. */
         var current by mutableStateOf<AlarmText?>(null)
             private set
@@ -115,6 +120,8 @@ class AlarmService : Service() {
             if (!canRing(context)) return false
             val before = current
             current = text
+            val screenOn = context.getSystemService(PowerManager::class.java).isInteractive
+            wakingUntil = if (screenOn) 0 else SystemClock.elapsedRealtime() + WAKE_MS
             return try {
                 ContextCompat.startForegroundService(context, Intent(context, AlarmService::class.java))
                 true
@@ -132,6 +139,17 @@ class AlarmService : Service() {
         fun stop() {
             current = null
             service?.stopSelf()
+        }
+
+        /**
+         * CheckIn came to the front, which answers the alarm. But if the phone isn't locked, an alarm that
+         * turns the screen on also brings CheckIn to the front for a moment, before the alarm screen covers
+         * it. So that alarm only stops if CheckIn is [stillOpen] once the alarm screen had time to show.
+         */
+        fun appOpened(stillOpen: () -> Boolean) {
+            val wait = wakingUntil - SystemClock.elapsedRealtime()
+            if (current == null || wait <= 0) return stop()
+            Handler(Looper.getMainLooper()).postDelayed({ if (stillOpen()) stop() }, wait)
         }
     }
 
