@@ -1,7 +1,9 @@
 package com.example.check_in
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
@@ -465,7 +467,18 @@ internal fun NextReminderChip(next: LocalDateTime?, now: LocalDateTime) {
 @Composable
 internal fun SetupWarnings(context: Context, resumeTick: Int, notifications: Boolean, battery: Boolean) {
     val exact = remember(resumeTick) { Reminders.canScheduleExact(context) }
-    if (notifications && exact && battery) return
+    val alarm = remember(resumeTick) { ReminderSettings(context).anyAlarm() }
+    val muted = alarm && remember(resumeTick) {
+        context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM) == 0
+    }
+    val manager = remember { context.getSystemService(NotificationManager::class.java) }
+    val alarmBlocked = alarm && notifications && remember(resumeTick) {
+        manager.getNotificationChannel(AlarmService.CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+    }
+    val noFullScreen = alarm && remember(resumeTick) {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !manager.canUseFullScreenIntent()
+    }
+    if (notifications && exact && battery && !muted && !alarmBlocked && !noFullScreen) return
 
     Card(
         Modifier.fillMaxWidth(),
@@ -477,7 +490,7 @@ internal fun SetupWarnings(context: Context, resumeTick: Int, notifications: Boo
                 IconBadge(R.drawable.ic_warning, MaterialTheme.colorScheme.error)
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    "Reminders may not arrive",
+                    "Reminders may not arrive or ring",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
@@ -494,6 +507,27 @@ internal fun SetupWarnings(context: Context, resumeTick: Int, notifications: Boo
                 Problem("Exact alarms aren't allowed, so reminders can be late.", "Allow alarms") {
                     context.startActivity(
                         Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")),
+                    )
+                }
+            }
+            if (muted) {
+                Problem("The alarm volume is at zero, so reminders only vibrate.", "Open sound settings") {
+                    context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
+                }
+            }
+            if (alarmBlocked) {
+                Problem("The Alarm notifications are turned off, so reminders can't ring like an alarm.", "Turn on Alarm") {
+                    context.startActivity(
+                        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmService.CHANNEL),
+                    )
+                }
+            }
+            if (noFullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                Problem("The alarm can't open over the lock screen.", "Allow full screen") {
+                    context.startActivity(
+                        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")),
                     )
                 }
             }

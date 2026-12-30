@@ -85,6 +85,10 @@ manager agreed, tick **I have permission to leave early**, then tap **Check out*
   **Not working today** marks a day off. A similar one appears before checkout.
 - **Near work?** appears only if you set up [workplace arrival](#workplace-arrival-optional).
 
+Early reminders are normal notifications. From 9:45, and from your checkout time on, CheckIn rings
+like an alarm clock: at alarm volume, even on vibrate or silent, and over the lock screen. Press **Stop**, open CheckIn, or check in or out to silence it.
+It stops by itself after 10 minutes.
+
 The look varies with your Android version.
 
 ## Change your reminders
@@ -94,6 +98,10 @@ The look varies with your Android version.
 Tap the bell at the top of the home screen. Switch reminders on or off, remove them with ✕, or
 add your own. At least one check-in and one checkout reminder must stay on.
 **Reset to default** brings back the original times.
+
+Tap **Alarm** or **Notification** under a reminder to switch between them. A notification follows
+your phone's sound mode. **Test the alarm** rings after 10 seconds, so you can
+lock the phone and check it.
 
 ## Days off and history
 

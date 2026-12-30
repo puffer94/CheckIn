@@ -2,6 +2,7 @@ package com.example.check_in
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -37,9 +38,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 /** "30 min before", "At checkout time", "5 min after". */
@@ -88,7 +91,7 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             time < Schedule.WINDOW_START || time > Schedule.WINDOW_END ->
                 toast("Check-in reminders go between ${formatTimeOfDay(Schedule.WINDOW_START)} and ${formatTimeOfDay(Schedule.WINDOW_END)}")
             checkIn.any { it.value == time } -> toast("There's already a reminder at ${formatTimeOfDay(time)}")
-            else -> saveCheckIn(checkIn + Toggle(time, true))
+            else -> saveCheckIn(checkIn + Toggle(time, true, Schedule.alarmByDefault(time)))
         }
     }
 
@@ -115,13 +118,24 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
 
+        AlarmSection(
+            onTest = {
+                if (AlarmService.canRing(context)) {
+                    Reminders.scheduleTest(context, LocalDateTime.now().plusSeconds(10))
+                    toast("Rings in 10 seconds. Lock your phone to try it.")
+                } else {
+                    toast("Allow notifications and alarms for CheckIn first")
+                }
+            },
+        )
+
         ReminderSection(
             title = "Check-in",
             icon = R.drawable.ic_check_in,
             hint = "Between ${formatTimeOfDay(Schedule.WINDOW_START)} and ${formatTimeOfDay(Schedule.WINDOW_END)}",
             items = checkIn,
             label = ::formatTimeOfDay,
-            onToggle = { item, on -> saveCheckIn(checkIn.map { if (it == item) it.copy(on = on) else it }) },
+            onChange = { old, new -> saveCheckIn(checkIn.map { if (it == old) new else it }) },
             onDelete = { item -> saveCheckIn(checkIn - item) },
             addLabel = "Add check-in reminder",
             onAdd = ::addCheckIn,
@@ -133,7 +147,7 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             hint = "Before or after your checkout time",
             items = checkOut,
             label = ::reminderOffsetLabel,
-            onToggle = { item, on -> saveCheckOut(checkOut.map { if (it == item) it.copy(on = on) else it }) },
+            onChange = { old, new -> saveCheckOut(checkOut.map { if (it == old) new else it }) },
             onDelete = { item -> saveCheckOut(checkOut - item) },
             addLabel = "Add checkout reminder",
             onAdd = { addingCheckOut = true },
@@ -157,7 +171,7 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     toast("That reminder is already in the list")
                 } else {
                     addingCheckOut = false
-                    saveCheckOut(checkOut + Toggle(minutes, true))
+                    saveCheckOut(checkOut + Toggle(minutes, true, Schedule.alarmByDefault(minutes)))
                 }
             },
         )
@@ -172,6 +186,7 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     "Back to the original reminders: check-in at " +
                         Schedule.CHECK_IN_REMINDERS.joinToString(", ") { formatTimeOfDay(it) } +
                         ", and checkout 30, 15 and 5 min before, at checkout time, and 5 min after. " +
+                        "They ring like an alarm from ${formatTimeOfDay(Schedule.CHECK_IN_ALARMS_FROM)} and from checkout time. " +
                         "Reminders you added are removed.",
                 )
             },
@@ -188,6 +203,22 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
+/** What "Alarm" means, and a way to hear it before relying on it. */
+@Composable
+private fun AlarmSection(onTest: () -> Unit) {
+    SectionCard("Alarm or notification", R.drawable.ic_reminders) {
+        Text(
+            "Alarm rings at alarm volume, even on vibrate or silent, until you stop it. " +
+                "Notification follows your phone's sound mode. Tap the word under a reminder to switch.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FilledTonalButton(onClick = onTest, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text("Test the alarm")
+        }
+    }
+}
+
 @Composable
 private fun <T> ReminderSection(
     title: String,
@@ -195,7 +226,7 @@ private fun <T> ReminderSection(
     hint: String,
     items: List<Toggle<T>>,
     label: (T) -> String,
-    onToggle: (Toggle<T>, Boolean) -> Unit,
+    onChange: (Toggle<T>, Toggle<T>) -> Unit,
     onDelete: (Toggle<T>) -> Unit,
     addLabel: String,
     onAdd: () -> Unit,
@@ -209,14 +240,31 @@ private fun <T> ReminderSection(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            label(item.value),
-                            Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (item.on) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        )
-                        Switch(checked = item.on, onCheckedChange = { onToggle(item, it) })
+                        val mode = if (item.alarm) "Alarm" else "Notification"
+                        Column(
+                            Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clickable(
+                                    enabled = item.on, role = Role.Button,
+                                    onClickLabel = if (item.alarm) "Use a notification" else "Ring like an alarm",
+                                ) { onChange(item, item.copy(alarm = !item.alarm)) },
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                label(item.value),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (item.on) MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            )
+                            if (item.on) Text(
+                                mode,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (item.alarm) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = item.on, onCheckedChange = { onChange(item, item.copy(on = it)) })
                         IconButton(onClick = { onDelete(item) }) {
                             Icon(
                                 painterResource(R.drawable.ic_close), contentDescription = "Remove ${label(item.value)}",

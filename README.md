@@ -111,8 +111,13 @@ deletes the saved map images.
   segmented progress bar with a dot per reminder: indigo → amber from 9:00 → red from 9:45 for
   check-in; green → amber for the last 30 min → red during the tolerance for checkout.
   Older Android shows a plain progress bar.
-- Reminder times ring and vibrate (channel *Reminders*); refreshes in between are silent
-  (channel *Pending check-in/out*).
+- Each reminder is set to **Alarm** or **Notification** on the Reminders screen. By default the
+  early ones are notifications, and those from 9:45 and from the checkout time on are alarms.
+  - *Alarm* plays the phone's alarm sound at alarm volume with vibration, even on vibrate or
+    silent, and opens over the lock screen. It rings until you press Stop, open CheckIn or
+    check in or out, and gives up after 10 minutes. During a call it only vibrates.
+  - *Notification* sounds once (channel *Reminders*) and follows the phone's sound mode.
+- Refreshes in between are silent (channel *Pending check-in/out*).
 
 ## How it works
 
@@ -123,6 +128,7 @@ All the rules live in one pure-Kotlin file, so they are easy to change and unit-
 | `Schedule.kt` | The rules: windows, default reminder times, shift lengths, tolerances, the date they change. Computes the current **phase** of the day and the **next reminder**. No Android code. |
 | `Store.kt` | One SharedPreferences entry per day, keyed by date: check-in time, checkout time, day off or early permission, and time away. |
 | `Reminders.kt` | Refresh: works out the phase, shows/clears the notification, schedules the next alarm. Also the receivers for alarms, swipes, the day-off action, reboots and clock changes. |
+| `Alarm.kt` | Rings a reminder like the alarm clock: the service that plays it and the screen with Stop. |
 | `Notifications.kt` | Builds the countdown notifications (Live Update / progress style). |
 | `ReminderSettings.kt` | The reminder times the user picked (SharedPreferences); nothing saved means the defaults. |
 | `WorkplaceCard.kt`, `Badge.kt` | NFC badge pairing, test mode and check-in; the badge and arrival rules. |
@@ -180,11 +186,13 @@ existing copy keeps your history, as long as the APK is built on the same PC (sa
 
 ## Making sure reminders arrive
 
-1. Allow notifications when asked, and keep the *Reminders* category on.
+1. Allow notifications when asked, and keep the *Alarm* and *Reminders* categories on.
 2. **Settings → Apps → CheckIn → Battery → Unrestricted.** On Samsung also remove it from
    sleeping apps; on Xiaomi turn on Autostart and lock it in recents.
 3. Android 12 only: allow *Alarms & reminders* for CheckIn.
-4. Add CheckIn as a Do Not Disturb exception if you use DND in the morning.
+4. Keep the phone's **alarm volume** up, and allow **alarms** in Do Not Disturb if you use it.
+   Reminders set to *Notification* need CheckIn as an exception there.
+   Then lock the phone and try **Test the alarm** on the Reminders screen.
 5. Don't *Force stop* the app: that cancels its alarms until you open it again.
 
 A pending reminder shows as the alarm-clock icon in the status bar.

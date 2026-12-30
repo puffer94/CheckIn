@@ -126,6 +126,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         visible = true
+        AlarmService.stop() // opening the app is an answer to the alarm
         Reminders.refresh(this, alert = false)
         resumeTick++
     }

@@ -19,11 +19,14 @@ object Reminders {
     const val ACTION_DISMISSED = "com.example.check_in.DISMISSED"
     const val ACTION_TICK = "com.example.check_in.TICK"
     const val ACTION_DAY_OFF = "com.example.check_in.DAY_OFF"
+    const val ACTION_STOP_ALARM = "com.example.check_in.STOP_ALARM"
+    const val ACTION_TEST_ALARM = "com.example.check_in.TEST_ALARM"
     const val EXTRA_DATE = "date"
     const val EXTRA_AT = "at"
 
     /**
-     * @param alert true when a reminder time was reached: the notification rings and vibrates.
+     * @param alert true when a reminder time was reached: it rings like an alarm,
+     *   or as a normal notification if the user chose that for it or Android doesn't allow alarms.
      * @param firedFor the reminder time the alarm was set for, so an alarm delivered a few
      *   milliseconds early still counts as that reminder.
      */
@@ -35,10 +38,16 @@ object Reminders {
         // the clock (the clock was moved back) is stale: go by the clock and reschedule.
         val now = if (firedFor != null && firedFor > clock && firedFor <= clock.plusMinutes(1)) firedFor else clock
         val ring = alert && (firedFor == null || firedFor <= clock.plusMinutes(1))
-        val times = ReminderSettings(context).times()
+        val settings = ReminderSettings(context)
+        val times = settings.times()
         val phase = Schedule.phase(now, store::get, times)
         val next = Schedule.nextReminder(now, store::get, times)
-        Notifications.show(context, phase, now, next, ring, times)
+        val alarm = Notifications.alarmText(context, phase, now, next, times)
+        if (alarm == null) AlarmService.stop() // checked in or out, or a day off
+        val ringing = ring && alarm != null &&
+            ringsLikeAlarm(phase, firedFor ?: now, settings.checkIn(), settings.checkOut()) &&
+            AlarmService.start(context, alarm)
+        Notifications.show(context, phase, now, next, alert = ring && !ringing, times)
         schedule(context, next)
         scheduleTick(context, if (Notifications.isShown(phase)) now.plusMinutes(5) else null)
     }
@@ -85,6 +94,20 @@ object Reminders {
         }
     }
 
+    /** Rings a sample alarm at [at], the same way as a real reminder, so it can be tried locked. */
+    fun scheduleTest(context: Context, at: LocalDateTime) {
+        val pending = PendingIntent.getBroadcast(
+            context, 3,
+            Intent(context, AlarmReceiver::class.java).setAction(ACTION_TEST_ALARM),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val show = PendingIntent.getActivity(
+            context, 1, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        context.getSystemService(AlarmManager::class.java)
+            .setAlarmClock(AlarmManager.AlarmClockInfo(toMillis(at), show), pending)
+    }
+
     fun toMillis(at: LocalDateTime): Long = at.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     fun fromMillis(millis: Long): LocalDateTime =
@@ -101,6 +124,9 @@ class AlarmReceiver : BroadcastReceiver() {
             }
             // Swiped away: put it straight back, quietly. It only goes once the user registers.
             Reminders.ACTION_DISMISSED, Reminders.ACTION_TICK -> Reminders.refresh(context, alert = false)
+            Reminders.ACTION_STOP_ALARM -> AlarmService.stop()
+            Reminders.ACTION_TEST_ALARM ->
+                AlarmService.start(context, AlarmText("Test alarm", "This is how your reminders will ring."))
             // "Not working today" on the check-in notification
             Reminders.ACTION_DAY_OFF -> {
                 intent.getStringExtra(Reminders.EXTRA_DATE)?.let { date ->
