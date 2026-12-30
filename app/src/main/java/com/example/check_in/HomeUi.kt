@@ -417,10 +417,8 @@ private fun Actions(
                     PrimaryAction("Check out now", R.drawable.ic_check_out, color, onClick = onCheckOut)
                     SecondaryAction("Checked out at another time", Modifier.fillMaxWidth(), R.drawable.ic_schedule, onCheckOutAt)
                 } else {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SecondaryAction("Check out early", Modifier.weight(1f), R.drawable.ic_check_out, onCheckOut)
-                        SecondaryAction("Other time", Modifier.weight(1f), R.drawable.ic_schedule, onCheckOutAt)
-                    }
+                    // A forgotten early checkout can be entered once the shift is nearly over.
+                    SecondaryAction("Check out early", Modifier.fillMaxWidth(), R.drawable.ic_check_out, onCheckOut)
                 }
                 if (isAway) SecondaryAction("I'm back", Modifier.fillMaxWidth(), R.drawable.ic_check_in, onToggleAway)
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {

@@ -68,6 +68,21 @@ class ScheduleTest {
     }
 
     @Test
+    fun pickedCheckoutMovesToTheNextDayOnlyAfterMidnight() {
+        val checkIn = at(monday, 8, 26)
+        val tuesday = monday.plusDays(1)
+        fun picked(hour: Int, minute: Int, now: LocalDateTime) =
+            Schedule.pickedCheckOut(checkIn, LocalTime.of(hour, minute), now)
+
+        // Same day: a time before the check-in stays before it, so the app can say so
+        assertEquals(at(monday, 8, 10), picked(8, 10, at(monday, 8, 53)))
+        assertEquals(at(monday, 8, 40), picked(8, 40, at(monday, 8, 53)))
+        // After midnight: last evening, or early today
+        assertEquals(at(monday, 17, 38), picked(17, 38, at(tuesday, 0, 30)))
+        assertEquals(at(tuesday, 0, 15), picked(0, 15, at(tuesday, 0, 30)))
+    }
+
+    @Test
     fun forgottenCheckoutIsGivenUpNextMorning() {
         val r = records(DayRecord(monday, at(monday, 8, 0), null))
         val tuesday = monday.plusDays(1)
