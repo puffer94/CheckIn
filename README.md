@@ -6,7 +6,7 @@ pending reminder, it returns silently.
 
 ## Download
 
-**[Download CheckIn v1.2 for Android](https://github.com/puffer94/CheckIn/releases/download/v1.2/CheckIn-v1.2.apk)** · Android 8.0 or newer · [All releases](https://github.com/puffer94/CheckIn/releases)
+**[Download CheckIn v1.3 for Android](https://github.com/puffer94/CheckIn/releases/download/v1.3/CheckIn-v1.3.apk)** · Android 8.0 or newer · [All releases](https://github.com/puffer94/CheckIn/releases)
 
 Open the APK on your phone and allow *Install unknown apps* if prompted.
 If you installed an earlier version from GitHub, choose **Update** to keep your history.
@@ -14,17 +14,14 @@ For a first install, follow [Making sure reminders arrive](#making-sure-reminder
 
 **New to the app?** The [user guide](docs/USER_GUIDE.md) shows each step with pictures.
 
-## What's new in [v1.2](https://github.com/puffer94/CheckIn/releases/tag/v1.2)
+## What's new in [v1.3](https://github.com/puffer94/CheckIn/releases/tag/v1.3)
 
-- **Work badge (optional).** Tap your NFC badge on your phone to check in, and again when your shift
-  ends to check out. The app only reads the badge and never writes to it.
-- **Workplace arrival (optional).** Pick your workplace on a map and get one reminder when you arrive.
-- **Leaving early.** The app asks first, and you can mark that you had permission.
-- **Leave and return.** Note time away, such as moving from home to the office. Your checkout time
-  stays the same.
+- **Reminders that ring.** From 9:45, and from 5 minutes before checkout, CheckIn rings like an alarm
+  clock, even on silent. You can [change this for each reminder](#your-reminder-times).
+- **One checkout button.** During your shift you only see **Check out early**.
 
-**Coming in 1.3:** the last reminders ring like an alarm clock, and there is a single checkout button
-during your shift. The rest of this page already describes 1.3.
+New in [v1.2](https://github.com/puffer94/CheckIn/releases/tag/v1.2): a work badge, workplace arrival
+reminders, leaving early with permission, and leave and return.
 
 ## What it does
 
