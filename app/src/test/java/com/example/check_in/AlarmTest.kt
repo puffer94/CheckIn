@@ -17,7 +17,7 @@ class AlarmTest {
             Schedule.CHECK_IN_REMINDERS.filter { Schedule.alarmByDefault(it) }.map { it.toString() },
         )
         assertEquals(
-            listOf(0, 5),
+            listOf(-5, 0, 5),
             Schedule.CHECK_OUT_REMINDERS.map { it.toMinutes().toInt() }.filter { Schedule.alarmByDefault(it) },
         )
     }

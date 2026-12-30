@@ -140,11 +140,11 @@ object Schedule {
 
     /**
      * Early reminders are normal notifications, since the user may still be on their way.
-     * They ring like an alarm in the last 15 minutes of check-in, and from the checkout time on.
+     * They ring like an alarm in the last 15 minutes of check-in, and from 5 minutes before checkout.
      */
     val CHECK_IN_ALARMS_FROM: LocalTime = WINDOW_END.minusMinutes(15)
     fun alarmByDefault(checkIn: LocalTime): Boolean = checkIn >= CHECK_IN_ALARMS_FROM
-    fun alarmByDefault(checkOutMinutes: Int): Boolean = checkOutMinutes >= 0
+    fun alarmByDefault(checkOutMinutes: Int): Boolean = checkOutMinutes >= -5
 
     fun isWorkday(date: LocalDate): Boolean =
         date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY

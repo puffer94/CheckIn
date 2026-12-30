@@ -112,7 +112,7 @@ deletes the saved map images.
   check-in; green → amber for the last 30 min → red during the tolerance for checkout.
   Older Android shows a plain progress bar.
 - Each reminder is set to **Alarm** or **Notification** on the Reminders screen. By default the
-  early ones are notifications, and those from 9:45 and from the checkout time on are alarms.
+  early ones are notifications, and those from 9:45 and from 5 minutes before checkout are alarms.
   - *Alarm* plays the phone's alarm sound, or one you pick, at alarm volume with vibration, even on vibrate or
     silent, and opens over the lock screen. It rings until you press Stop, open CheckIn or
     check in or out, and stops by itself after 1 minute. During a call it only vibrates.

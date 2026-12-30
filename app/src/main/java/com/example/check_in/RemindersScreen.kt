@@ -11,6 +11,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
@@ -228,7 +230,7 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     "Back to the original reminders: check-in at " +
                         Schedule.CHECK_IN_REMINDERS.joinToString(", ") { formatTimeOfDay(it) } +
                         ", and checkout 30, 15 and 5 min before, at checkout time, and 5 min after. " +
-                        "They ring like an alarm from ${formatTimeOfDay(Schedule.CHECK_IN_ALARMS_FROM)} and from checkout time. " +
+                        "They ring like an alarm from ${formatTimeOfDay(Schedule.CHECK_IN_ALARMS_FROM)} and from 5 min before checkout. " +
                         "Reminders you added are removed.",
                 )
             },
@@ -258,7 +260,7 @@ private fun AlarmSection(soundName: String, onPickSound: () -> Unit, onTest: () 
     SectionCard("Alarm or notification", R.drawable.ic_reminders) {
         Text(
             "Alarm rings at alarm volume, even on vibrate or silent, until you stop it or for 1 minute. " +
-                "Notification follows your phone's sound mode. Tap the word under a reminder to switch.",
+                "Notification follows your phone's sound mode. Tap the button under a reminder to switch.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -309,12 +311,23 @@ private fun <T> ReminderSection(
                                 color = if (item.on) MaterialTheme.colorScheme.onSurface
                                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             )
-                            if (item.on) Text(
-                                mode,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (item.alarm) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            // Looks like a button so it's clear it can be changed; the whole column is the target.
+                            if (item.on) Surface(
+                                Modifier.padding(top = 4.dp, bottom = 4.dp),
+                                shape = CircleShape,
+                                color = if (item.alarm) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            ) {
+                                Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        painterResource(if (item.alarm) R.drawable.ic_schedule else R.drawable.ic_reminders),
+                                        contentDescription = null, modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(mode, style = MaterialTheme.typography.labelLarge)
+                                }
+                            }
                         }
                         Switch(checked = item.on, onCheckedChange = { onChange(item, item.copy(on = it)) })
                         IconButton(onClick = { onDelete(item) }) {
