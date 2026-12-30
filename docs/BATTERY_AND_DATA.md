@@ -4,7 +4,8 @@ What CheckIn does when you aren't looking at it, with the evidence for each clai
 
 - **Version checked:** v1.2, commit `801146e`, on 29 December 2026. Code links point to that exact commit. Check this page again when alarms, location, the map, permissions or libraries change.
 - **Changed in v1.3:** reminders can ring like an alarm clock, which adds a service and five permissions. See [Reminders that ring](#reminders-that-ring-from-v13).
-- **Nothing here was measured on a phone.** It comes from reading the code, the released APK and Android's documentation. [Measure it yourself](#measure-it-on-a-phone) shows how to get real figures.
+- **Changed in v1.4:** no new permissions. Phone backups now need encryption, see [Data outside the app](#mobile-data-and-network). The alarm rings until you press **Stop** or check in or out.
+- **Measured on an emulator, not on a phone.** [Measurements for v1.4](#measurements-for-v14) has the results. The rest comes from reading the code, the released APK and Android's documentation. [Measure it yourself](#measure-it-on-a-phone) shows how to get figures for a real phone.
 
 Each claim is marked with where it comes from:
 
@@ -20,7 +21,24 @@ Each claim is marked with where it comes from:
 - Reminders keep working after you swipe the app away. **Force stop** ends them until you open the app again.
 - With no workplace saved, there are no background location checks. With one saved, Android checks about every 30 minutes, day and night.
 - CheckIn's own code goes online only for the workplace map and its address search.
-- Battery and data use should be low. This is an estimate until someone measures it.
+- Battery and data use should be low: see the [measurements](#measurements-for-v14). Battery use on a real phone hasn't been measured yet.
+
+## Measurements for v1.4
+
+Android 17 emulator, 30 December 2026, with simulated clock times, badge taps and positions.
+
+| What | Result |
+|---|---|
+| Running in the background while waiting for a check-in | Nothing: no service, no wake lock, no sensors, no location |
+| Planned wake-ups | 1, for the next reminder. While a reminder is showing, 1 more that waits until the screen is on |
+| While an alarm rings | 1 service and 1 wake lock. Both end with **Stop**, or by themselves after 60 seconds |
+| Alarms on time | All default alarms rang within a second of their time: on silent, on vibrate, in Do Not Disturb with alarms allowed, and with battery saver on |
+| Location, with nothing saved | No requests |
+| Location, with a workplace saved | One 150 m area watched by Android. It is removed with **Forget workplace** |
+| Mobile data without the map | 0 bytes |
+| Opening the map | About 0.9 MB the first time, 0 bytes when opened again at the same place |
+| Memory | Steady at 70–77 MB after 24 alarms, 40 rotations and 24 visits to Reminders. About 91 MB once the map has been open, and no more after opening it 17 times. Closed screens are released |
+| Backup | Refused without encryption. With encryption, only the times and reminder settings are included, and restoring them works |
 
 ## Background activity
 
@@ -47,9 +65,9 @@ Each claim is marked with where it comes from:
 
 ## Reminders that ring (from v1.3)
 
-Version 1.3 can ring a reminder like an alarm clock. By default that is 9:45, 9:55, 5 minutes before checkout, the checkout time and 5 minutes after. These points come from the code in [`Alarm.kt`](../app/src/main/java/com/example/check_in/Alarm.kt), unless marked otherwise.
+Version 1.3 can ring a reminder like an alarm clock. By default that is 9:45, 9:55, 5 minutes before checkout, the checkout time and 5 minutes after. These points come from the code in [`Alarm.kt`](../app/src/main/java/com/example/check_in/Alarm.kt) and [`AlarmScreen.kt`](../app/src/main/java/com/example/check_in/AlarmScreen.kt), unless marked otherwise.
 
-- A service plays the sound, but only while an alarm rings. It ends when you press **Stop**, open CheckIn, or check in or out, and by itself after 1 minute. The rest of the time nothing runs in the background, as before.
+- A service plays the sound, but only while an alarm rings. It ends when you press **Stop** or check in or out, and by itself after 1 minute. The rest of the time nothing runs in the background, as before.
 - While it rings, the app keeps the phone awake, for at most 65 seconds.
 - It uses the alarm sound and vibration at alarm volume, and turns the screen on. With the default times that is at most 5 alarms per workday, so the effect on the battery should be small (estimate).
 - The sound is played from the phone. Nothing is downloaded or sent.
@@ -78,7 +96,7 @@ Version 1.3 can ring a reminder like an alarm clock. By default that is 9:45, 9:
 
 | Setting | What to expect | Source |
 |---|---|---|
-| Unrestricted ("No restringido") | Recommended. It allows background use but doesn't cause any. Android doesn't limit how often the app's alarms run. | Android: [power limits](https://developer.android.com/topic/performance/power/power-details) |
+| Unrestricted ("No restringido") | Optional: reminders also rang on time without it on the emulator, but it helps on phones that put apps to sleep. It allows background use but doesn't cause any. Android doesn't limit how often the app's alarms run. | Android: [power limits](https://developer.android.com/topic/performance/power/power-details) |
 | Optimized ("Optimizado") | Reminders should still ring on time. Progress updates and arrival checks may be late. Samsung can also put unused apps to sleep, which might stop reminders. | Android: [Doze guide](https://developer.android.com/training/monitoring-device-state/doze-standby), [power limits](https://developer.android.com/topic/performance/power/power-details), [Samsung: sleeping apps](https://www.samsung.com/us/support/answer/ANS00088422/). The effect on CheckIn is an estimate. |
 | Restricted ("Restringida") | Avoid it. Android restricts the app's background work, so reminders may be late or missing. | Android: [power limits](https://developer.android.com/topic/performance/power/power-details). The effect on CheckIn is an estimate. |
 
@@ -114,7 +132,7 @@ Switching from Unrestricted to Optimized would probably save very little, becaus
 Data can also be used outside CheckIn's own code:
 
 - **Location:** Android may use a little data to find your position. It normally counts under Google or the system (estimate).
-- **Backup:** if phone backup is on, Android may back up your records and reminder times. The workplace and badge data are left out (code: [manifest 23](https://github.com/puffer94/CheckIn/blob/801146eda58eeb8eaf683c0ff1be681b08f7289a/app/src/main/AndroidManifest.xml#L23), [`backup_rules.xml`](https://github.com/puffer94/CheckIn/blob/801146eda58eeb8eaf683c0ff1be681b08f7289a/app/src/main/res/xml/backup_rules.xml), [`data_extraction_rules.xml`](https://github.com/puffer94/CheckIn/blob/801146eda58eeb8eaf683c0ff1be681b08f7289a/app/src/main/res/xml/data_extraction_rules.xml)).
+- **Backup:** from v1.4, Android's phone backup includes your times and reminders only if it is encrypted with your screen lock. Moving directly to a new phone copies them too. The workplace and badge data are never included (code: [`backup_rules.xml`](../app/src/main/res/xml/backup_rules.xml), [`data_extraction_rules.xml`](../app/src/main/res/xml/data_extraction_rules.xml)).
 - **Emoji font:** a standard Android library in the APK (`EmojiCompatInitializer`) may ask Google Play services for an emoji font (estimate).
 
 ## Permissions in the v1.2 APK

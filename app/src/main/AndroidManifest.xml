@@ -54,8 +54,11 @@
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTask"
+            android:showWhenLocked="true"
             android:taskAffinity=""
-            android:theme="@style/Theme.Checkin" />
+            android:theme="@style/Theme.Checkin"
+            android:turnScreenOn="true"
+            tools:targetApi="o_mr1" />
 
         <!-- systemExempted is the type Android sets aside for apps with exact alarms that ring -->
         <service

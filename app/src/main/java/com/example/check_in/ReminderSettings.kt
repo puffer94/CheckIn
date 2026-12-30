@@ -45,6 +45,7 @@ internal fun ringsLikeAlarm(
  */
 class ReminderSettings(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("reminders", Context.MODE_PRIVATE)
+    private val tips = context.applicationContext.getSharedPreferences("tips", Context.MODE_PRIVATE)
 
     /** The alarm sound picked in Android's sound picker, or null for the phone's default alarm sound. */
     var alarmSound: Uri?
@@ -67,6 +68,10 @@ class ReminderSettings(context: Context) {
     fun saveCheckOut(list: List<Toggle<Int>>) = write(KEY_OUT, list.sortedBy { it.value })
 
     fun reset() = prefs.edit { remove(KEY_IN); remove(KEY_OUT) }
+
+    /** Something shown once: advice the user turned down, or the welcome. It doesn't come back on this phone. */
+    fun isHidden(name: String): Boolean = tips.getBoolean(name, false)
+    fun hide(name: String) = tips.edit { putBoolean(name, true) }
 
     /** The switched-on reminders, as the schedule uses them. */
     fun times(): ReminderTimes = ReminderTimes(

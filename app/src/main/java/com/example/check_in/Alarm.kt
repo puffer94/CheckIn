@@ -1,77 +1,73 @@
 package com.example.check_in
 
-import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
+import android.provider.Settings
 import android.util.Log
-import android.view.WindowManager
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.annotation.DrawableRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import com.example.check_in.ui.theme.CheckinTheme
-import kotlinx.coroutines.delay
-import java.time.LocalTime
+import com.example.check_in.ui.theme.LightStatus
 
-/** What the alarm says while it rings. */
-data class AlarmText(val title: String, val text: String)
+/** What a reminder's button does, once CheckIn is open. Every reminder that can be answered has it. */
+enum class Answer(val label: String, @param:DrawableRes val icon: Int) {
+    CHECK_IN("Check in now", R.drawable.ic_check_in),
+    CHECK_OUT("Check out now", R.drawable.ic_check_out);
+
+    /** For a notification's button. */
+    fun pending(context: Context): PendingIntent = PendingIntent.getActivity(
+        context, 20 + ordinal, AlarmActivity.intent(context, this),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+}
+
+/**
+ * What the alarm says while it rings. [accent] is only a small dot on the alarm screen.
+ * Without an [answer] there is nothing to do yet, so it only offers Stop.
+ */
+data class AlarmText(
+    val title: String,
+    val text: String,
+    val accent: Color,
+    val answer: Answer? = null,
+    val note: String? = null,
+)
 
 /**
  * Rings a reminder like the phone's alarm clock: the alarm sound at alarm volume, which vibrate
  * and silent mode don't mute, with vibration, over the lock screen, until it is stopped.
  *
  * It is a foreground service because Android only lets an app keep playing sound in the
- * background from one. The countdown notification stays separate and silent meanwhile.
+ * background from one. Its notification stands in for the countdown meanwhile.
  */
 class AlarmService : Service() {
     companion object {
@@ -82,10 +78,6 @@ class AlarmService : Service() {
         /** Stops by itself after this, so a phone left on a desk doesn't disturb everyone. */
         const val MAX_RING_MS = 60_000L
         private val VIBRATION = longArrayOf(0, 600, 600)
-
-        /** How long the alarm screen may take to show after an alarm turns the screen on. */
-        private const val WAKE_MS = 5_000L
-        private var wakingUntil = 0L
 
         /** The alarm that is ringing or about to, or null. The alarm screen closes when it clears. */
         var current by mutableStateOf<AlarmText?>(null)
@@ -120,10 +112,9 @@ class AlarmService : Service() {
             if (!canRing(context)) return false
             val before = current
             current = text
-            val screenOn = context.getSystemService(PowerManager::class.java).isInteractive
-            wakingUntil = if (screenOn) 0 else SystemClock.elapsedRealtime() + WAKE_MS
             return try {
                 ContextCompat.startForegroundService(context, Intent(context, AlarmService::class.java))
+                Notifications.hide(context) // one notification at a time
                 true
             } catch (e: IllegalStateException) { // Android refused a start from the background
                 Log.w(TAG, "Could not start the alarm", e)
@@ -142,14 +133,25 @@ class AlarmService : Service() {
         }
 
         /**
-         * CheckIn came to the front, which answers the alarm. But if the phone isn't locked, an alarm that
-         * turns the screen on also brings CheckIn to the front for a moment, before the alarm screen covers
-         * it. So that alarm only stops if CheckIn is [stillOpen] once the alarm screen had time to show.
+         * Whether the alarm screen may open by itself while the phone is locked. Android 14 and newer
+         * can refuse this, and then the user only hears the alarm.
          */
-        fun appOpened(stillOpen: () -> Boolean) {
-            val wait = wakingUntil - SystemClock.elapsedRealtime()
-            if (current == null || wait <= 0) return stop()
-            Handler(Looper.getMainLooper()).postDelayed({ if (stillOpen()) stop() }, wait)
+        fun canShowOverLockScreen(context: Context): Boolean =
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+                context.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
+
+        /** Opens the phone's setting for [canShowOverLockScreen]. */
+        fun openLockScreenSetting(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")),
+                )
+            } catch (_: ActivityNotFoundException) { // no page of its own on this phone
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                )
+            }
         }
     }
 
@@ -158,6 +160,16 @@ class AlarmService : Service() {
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     private var player: MediaPlayer? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var listening = false
+    private var ringing: AlarmText? = null
+
+    /** Unlocked while ringing: show the banner again, in case the alarm screen could not open. */
+    private val unlocked = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            val alarm = current ?: return
+            if (!AlarmActivity.visible && !MainActivity.visible) show(alarm)
+        }
+    }
     private val attributes = AudioAttributes.Builder()
         .setUsage(AudioAttributes.USAGE_ALARM)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -177,17 +189,22 @@ class AlarmService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         service = this
-        val text = current
+        val alarm = current
         // Always go to the foreground first: Android crashes the app if a started service doesn't.
-        ServiceCompat.startForeground(
-            this, ID, notification(text ?: AlarmText("CheckIn", "")),
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
-            } else 0,
-        )
-        if (text == null) { // stopped before it got going
+        show(alarm ?: AlarmText("CheckIn", "", Color.Black))
+        ringing = alarm
+        if (alarm == null) { // stopped before it got going
             stopSelf()
             return START_NOT_STICKY
+        }
+        // CheckIn is open: go straight to the alarm screen instead of a banner over it.
+        if (MainActivity.visible) startActivity(AlarmActivity.intent(this))
+        if (!listening) {
+            listening = true
+            // Exported because the lock screen, a separate app, sends this. No other app is allowed to.
+            ContextCompat.registerReceiver(
+                this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED,
+            )
         }
         handler.removeCallbacks(timeout)
         handler.postDelayed(timeout, MAX_RING_MS)
@@ -207,6 +224,7 @@ class AlarmService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacks(timeout)
+        if (listening) unregisterReceiver(unlocked)
         player?.release()
         player = null
         audio.abandonAudioFocusRequest(focus)
@@ -214,6 +232,8 @@ class AlarmService : Service() {
         wakeLock?.release()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         if (service === this) service = null
+        if (current === ringing) current = null // ended by Android rather than by stop()
+        Reminders.refresh(this, alert = false, afterAlarm = true) // brings back the countdown it stood in for
         super.onDestroy()
     }
 
@@ -231,7 +251,7 @@ class AlarmService : Service() {
                 candidate.start()
                 return candidate
             } catch (e: Exception) {
-                Log.w(TAG, "Could not play $uri", e)
+                Log.w(TAG, "Could not play this alarm sound: ${e.javaClass.simpleName}")
                 candidate.release()
             }
         }
@@ -249,119 +269,42 @@ class AlarmService : Service() {
         }
     }
 
-    private fun notification(text: AlarmText): android.app.Notification {
+    private fun show(alarm: AlarmText) = ServiceCompat.startForeground(
+        this, ID, notification(alarm),
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+        } else 0,
+    )
+
+    private fun notification(alarm: AlarmText): android.app.Notification {
         createChannel(this)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val screen = PendingIntent.getActivity(
-            this, ID, Intent(this, AlarmActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags,
-        )
-        val open = PendingIntent.getActivity(
-            this, 10 + ID,
-            Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            flags,
-        )
+        val screen = PendingIntent.getActivity(this, ID, AlarmActivity.intent(this), flags)
         val stop = PendingIntent.getBroadcast(
             this, ID, Intent(this, AlarmReceiver::class.java).setAction(Reminders.ACTION_STOP_ALARM), flags,
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_reminders)
-            .setContentTitle(text.title)
-            .setContentText(text.text)
+            .setColor(LightStatus.calm.toArgb())
+            .setContentTitle(alarm.title)
+            .setContentText(alarm.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(listOfNotNull(alarm.text, alarm.note).joinToString("\n")))
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setOngoing(true)
+            // Android 16+: opened up on the lock screen, so Stop shows even if the alarm screen can't
+            .setRequestPromotedOngoing(true)
+            .setShortCriticalText("Alarm")
+            // No banner over the alarm screen, which also opens by itself when CheckIn is in front
+            .setSilent(MainActivity.visible || AlarmActivity.visible)
             // Opens over the lock screen; while the phone is in use it shows as a banner instead.
             .setFullScreenIntent(screen, true)
-            .setContentIntent(open)
+            .setContentIntent(screen)
             .setDeleteIntent(stop) // Android 14+ lets it be swiped away
+            .apply { if (alarm.answer != null) addAction(alarm.answer.icon, alarm.answer.label, alarm.answer.pending(this@AlarmService)) }
             .addAction(R.drawable.ic_close, "Stop", stop)
             .build()
-    }
-}
-
-/** The ringing screen, shown over the lock screen. */
-class AlarmActivity : ComponentActivity() {
-    /** Stopped to open the app: wait for the unlock instead of closing. */
-    private var opening = false
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        } else {
-            @Suppress("DEPRECATION")
-            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
-        }
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        volumeControlStream = AudioManager.STREAM_ALARM
-        enableEdgeToEdge()
-        setContent {
-            val alarm = AlarmService.current
-            LaunchedEffect(alarm) { if (alarm == null && !opening) finish() }
-            BackHandler {} // like an alarm clock: only the buttons stop it
-            if (alarm != null) CheckinTheme { AlarmScreen(alarm, onStop = AlarmService::stop, onOpen = ::openApp) }
-        }
-    }
-
-    private fun openApp() {
-        opening = true
-        AlarmService.stop()
-        fun open() {
-            startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            finish()
-        }
-        val keyguard = getSystemService(KeyguardManager::class.java)
-        if (!keyguard.isKeyguardLocked) return open()
-        keyguard.requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
-            override fun onDismissSucceeded() = open()
-            override fun onDismissCancelled() = finish()
-            override fun onDismissError() = finish()
-        })
-    }
-}
-
-@Composable
-internal fun AlarmScreen(alarm: AlarmText, onStop: () -> Unit, onOpen: () -> Unit) {
-    val time by produceState(LocalTime.now()) {
-        while (true) {
-            delay(1000)
-            value = LocalTime.now()
-        }
-    }
-    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(
-            Modifier.safeDrawingPadding().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Column(
-                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-            ) {
-                IconBadge(R.drawable.ic_reminders, MaterialTheme.colorScheme.primary, size = 72.dp)
-                Spacer(Modifier.height(24.dp))
-                Text(formatTimeOfDay(time), style = MaterialTheme.typography.displayLarge)
-                Spacer(Modifier.height(16.dp))
-                Text(alarm.title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    alarm.text,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            Button(onClick = onStop, modifier = Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
-                Text("Stop", style = MaterialTheme.typography.titleLarge)
-            }
-            Spacer(Modifier.height(12.dp))
-            OutlinedButton(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                Text("Open CheckIn")
-            }
-        }
     }
 }

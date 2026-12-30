@@ -48,10 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.IntentCompat
@@ -140,7 +142,7 @@ fun RemindersScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
         Text(
-            "Choose when CheckIn rings. Reminders stop as soon as you register.",
+            "Choose when CheckIn reminds you. It stops once you have checked in or out.",
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -257,18 +259,56 @@ private fun soundName(context: Context, sound: Uri?): String =
 /** What "Alarm" means, its sound, and a way to hear it before relying on it. */
 @Composable
 private fun AlarmSection(soundName: String, onPickSound: () -> Unit, onTest: () -> Unit) {
-    SectionCard("Alarm or notification", R.drawable.ic_reminders) {
-        Text(
-            "Alarm rings at alarm volume, even on vibrate or silent, until you stop it or for 1 minute. " +
-                "Notification follows your phone's sound mode. Tap the button under a reminder to switch.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    val context = LocalContext.current
+    // Looked up again when the user comes back from the phone's settings
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val showsLocked = remember(focused) { AlarmService.canShowOverLockScreen(context) }
+    var asking by remember { mutableStateOf(false) }
+    if (asking) AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Show the alarm on your lock screen?") },
+        text = { Text("Your phone doesn't let CheckIn do that yet, so you would only hear the alarm. Turn it on for CheckIn on the next page.") },
+        confirmButton = { TextButton(onClick = { asking = false; AlarmService.openLockScreenSetting(context) }) { Text("Turn on") } },
+        dismissButton = { TextButton(onClick = { asking = false; onTest() }) { Text("Test anyway") } },
+    )
+    SectionCard("Two kinds of reminder", R.drawable.ic_reminders, subtitle = "Tap the button under a reminder to switch") {
+        Kind(alarm = false, "Sounds once, like a message. Quiet when your phone is on silent.")
+        Kind(alarm = true, "Rings for up to a minute until you stop it, even on silent.")
         OutlinedButton(onClick = onPickSound, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
-            Text("Sound: $soundName", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Alarm sound: $soundName", textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        FilledTonalButton(onClick = onTest, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+        FilledTonalButton(
+            onClick = { if (showsLocked) onTest() else asking = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        ) {
             Text("Test the alarm")
+        }
+    }
+}
+
+@Composable
+private fun Kind(alarm: Boolean, text: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        KindChip(alarm)
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The same label in the explanation and under each reminder, so it's clear which is which. */
+@Composable
+private fun KindChip(alarm: Boolean, modifier: Modifier = Modifier) {
+    Surface(
+        modifier,
+        shape = CircleShape,
+        color = if (alarm) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                painterResource(if (alarm) R.drawable.ic_schedule else R.drawable.ic_reminders),
+                contentDescription = null, modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(if (alarm) "Alarm" else "Notification", style = MaterialTheme.typography.labelLarge)
         }
     }
 }
@@ -294,7 +334,6 @@ private fun <T> ReminderSection(
                         Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val mode = if (item.alarm) "Alarm" else "Notification"
                         Column(
                             Modifier
                                 .weight(1f)
@@ -312,22 +351,7 @@ private fun <T> ReminderSection(
                                 else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             )
                             // Looks like a button so it's clear it can be changed; the whole column is the target.
-                            if (item.on) Surface(
-                                Modifier.padding(top = 4.dp, bottom = 4.dp),
-                                shape = CircleShape,
-                                color = if (item.alarm) MaterialTheme.colorScheme.primaryContainer
-                                else MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                            ) {
-                                Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        painterResource(if (item.alarm) R.drawable.ic_schedule else R.drawable.ic_reminders),
-                                        contentDescription = null, modifier = Modifier.size(16.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(mode, style = MaterialTheme.typography.labelLarge)
-                                }
-                            }
+                            if (item.on) KindChip(item.alarm, Modifier.padding(vertical = 4.dp))
                         }
                         Switch(checked = item.on, onCheckedChange = { onChange(item, item.copy(on = it)) })
                         IconButton(onClick = { onDelete(item) }) {

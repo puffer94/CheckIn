@@ -23,6 +23,9 @@ For a first install, follow [Making sure reminders arrive](#making-sure-reminder
 New in [v1.2](https://github.com/puffer94/CheckIn/releases/tag/v1.2): a work badge, workplace arrival
 reminders, leaving early with permission, and leave and return.
 
+**Coming in 1.4:** a clearer alarm that is easy to stop, **Check in now** on every reminder, and a plain
+explanation of every permission. The rest of this page already describes 1.4.
+
 ## What it does
 
 ### Check-in
@@ -56,7 +59,7 @@ reminders, leaving early with permission, and leave and return.
 
 ### Days off
 
-- **Not working today**: a button on the check-in notification and in the app. No more reminders
+- **Not working today**: a button on the check-in reminder and in the app. No more reminders
   that day; "I'm working today after all" undoes it.
 - **Add days off…**: pick a date range for a vacation or permit. Weekends in the range are left
   out; consecutive days show as one line, and Remove brings the reminders back.
@@ -81,32 +84,46 @@ The bell button next to the title opens the **Reminders** screen:
   status colours as the notification (indigo, green, amber, red), the key times, and buttons
   to check in/out now or at another time, change or undo a check-in.
 - Indigo brand colours in light and dark mode.
-- Next reminder time, a history of recent days (with hours worked), and a warning card if
-  notifications, exact alarms or battery settings could stop reminders.
-- The ⓘ button next to the title shows the schedule rules.
+- Next reminder time, and a history of recent days with the hours worked. A forgotten checkout can be
+  added there later.
+- A message if something CheckIn needs is turned off. Optional advice can be turned down for good.
+- The ⓘ button next to the title shows how CheckIn works and why it needs each permission.
 
-### Work badge and workplace arrival (optional)
+### Optional extras
 
-Both are off until you set them up, and reminders work without them.
+Both are folded away until you tap **Set up**, and reminders work without them.
 
-- **Work badge.** Pair an NFC badge with two scans, then tap it on the home screen to check in.
-  Tap it again when your shift ends to check out, just like the button. In the 30 minutes before that
-  the app asks first. Other taps change nothing, and it never checks in on weekends or days off.
-  Taps are ignored while a dialog or the map is open. You still need to use the reader at work.
-  **CheckIn never writes to your badge.** It only reads the badge's ID, not its contents.
-- **Workplace arrival.** Save your workplace and get one reminder per workday when you are within
-  150 m, from when check-in opens until noon. It never records a time. Android may notice an
-  arrival up to about 30 minutes late.
+- **Work badge.** Pair an NFC badge with two scans, then tap it on the home screen to check in, and again
+  when your shift ends to check out. In the 30 minutes before that the app asks first. Other taps change
+  nothing. **CheckIn never writes to your badge.** It only reads the badge's ID, not its contents.
+- **Arrival reminder.** Save your workplace and get one reminder per workday when you are within 150 m,
+  from when check-in opens until noon. It never records a time. Android may notice an arrival up to about
+  30 minutes late.
 
-**Privacy.** Your workplace and a protected fingerprint of the badge ID stay on the phone and are
-left out of backups. Arrival reminders need precise location *all the time*; no route is kept.
-The map loads from OpenStreetMap, which sees your IP address and the area you view. Address
-searches go to the phone's address lookup service, usually Google. **Forget workplace** also
-deletes the saved map images.
+### Permissions and privacy
+
+| | Needed? | Why |
+|---|---|---|
+| Notifications, alarms | **Needed** | They are the reminders. |
+| Lock screen | Recommended | To see and stop the alarm while the phone is locked. |
+| Battery: Unrestricted | Optional | Only helps on phones that put apps to sleep. |
+| Location, all the time | Only for the arrival reminder | To notice that you arrived, even when the app is closed. No route is kept. |
+| NFC | Only for the work badge | To read the badge's ID. |
+| Internet | Only for the map | To show the map where you pick your workplace. |
+
+- CheckIn explains each one before Android asks. **Not now** is respected: only turned-off notifications or
+  alarms keep a message on the home screen.
+- No account, no ads, no tracking. Everything is stored on the phone.
+- Phone backups include your times and reminders only when they are encrypted with the screen lock. The
+  workplace and a protected fingerprint of the badge ID are never backed up.
+- The map loads from OpenStreetMap, which sees your IP address and the area you view. Address searches go
+  to the phone's address lookup service, usually Google. **Forget workplace** also deletes the saved map
+  images.
 
 ### Notifications
 
-- One notification at a time, re-posted silently if swiped away and kept by "Clear all".
+- One notification at a time, re-posted silently if swiped away and kept by "Clear all". It has a
+  **Check in now** or **Check out now** button, like the alarm, once there is something to do.
 - On **Android 16+** it is a Live Update: a status-bar chip ("Check in" / "Check out") and a
   segmented progress bar with a dot per reminder: indigo → amber from 9:00 → red from 9:45 for
   check-in; green → amber for the last 30 min → red during the tolerance for checkout.
@@ -114,8 +131,8 @@ deletes the saved map images.
 - Each reminder is set to **Alarm** or **Notification** on the Reminders screen. By default the
   early ones are notifications, and those from 9:45 and from 5 minutes before checkout are alarms.
   - *Alarm* plays the phone's alarm sound, or one you pick, at alarm volume with vibration, even on
-    vibrate or silent, and opens over the lock screen. It rings until you press Stop, open CheckIn
-    or check in or out, and stops by itself after 1 minute. During a call it only vibrates.
+    vibrate or silent, and opens over the lock screen. It rings until you press Stop or check in or
+    out, and stops by itself after 1 minute. During a call it only vibrates.
   - *Notification* sounds once (channel *Reminders*) and follows the phone's sound mode.
 - Refreshes in between are silent (channel *Pending check-in/out*).
 
@@ -128,7 +145,7 @@ All the rules live in one pure-Kotlin file, so they are easy to change and unit-
 | `Schedule.kt` | The rules: windows, default reminder times, shift lengths, tolerances, the date they change. Computes the current **phase** of the day and the **next reminder**. No Android code. |
 | `Store.kt` | One SharedPreferences entry per day, keyed by date: check-in time, checkout time, day off or early permission, and time away. |
 | `Reminders.kt` | Refresh: works out the phase, shows/clears the notification, schedules the next alarm. Also the receivers for alarms, swipes, the day-off action, reboots and clock changes. |
-| `Alarm.kt` | Rings a reminder like the alarm clock: the service that plays it and the screen with Stop. |
+| `Alarm.kt`, `AlarmScreen.kt` | Rings a reminder like the alarm clock: the service that plays it, and the screen with Stop. |
 | `Notifications.kt` | Builds the countdown notifications (Live Update / progress style). |
 | `ReminderSettings.kt` | The reminder times the user picked (SharedPreferences); nothing saved means the defaults. |
 | `WorkplaceCard.kt`, `Badge.kt` | NFC badge pairing, test mode and check-in; the badge and arrival rules. |
@@ -156,7 +173,8 @@ For an audit of battery use, background activity, location and data, see
 
 **Edge cases handled**
 
-- A forgotten checkout is dropped when the next day's check-in opens.
+- A forgotten checkout stays open until the next day's check-in opens. After that it can be added from
+  the history.
 - An alarm that arrives early because the clock was moved back is ignored.
 - Reminders return after any length of vacation (the next reminder is searched up to a year ahead).
 - Registered times are whole minutes, so reminders land on the minute shown.
@@ -189,14 +207,16 @@ existing copy keeps your history, as long as the APK is built on the same PC (sa
 
 ## Making sure reminders arrive
 
-1. Allow notifications when asked, and keep the *Alarm* and *Reminders* categories on.
-2. **Settings → Apps → CheckIn → Battery → Unrestricted.** On Samsung also remove it from
-   sleeping apps; on Xiaomi turn on Autostart and lock it in recents.
-3. Android 12 only: allow *Alarms & reminders* for CheckIn.
-4. Keep the phone's **alarm volume** up, and allow **alarms** in Do Not Disturb if you use it.
-   Reminders set to *Notification* need CheckIn as an exception there.
-   Then lock the phone and try **Test the alarm** on the Reminders screen.
+1. Allow notifications. They are the reminders.
+2. If CheckIn offers **Show it on the lock screen**, turn it on. Some phones block the alarm screen until
+   you allow it, and then you only hear the alarm.
+3. Keep the phone's **alarm volume** up, and allow **alarms** in Do Not Disturb if you use it.
+4. Tap the bell, then **Test the alarm**, and lock the phone.
 5. Don't *Force stop* the app: that cancels its alarms until you open it again.
+
+If reminders still come late, your phone may be putting apps to sleep. Set **Settings → Apps → CheckIn →
+Battery** to **Unrestricted**. On Samsung also remove CheckIn from the sleeping apps, and on Xiaomi turn on
+Autostart. On Android 12, also allow *Alarms & reminders*.
 
 A pending reminder shows as the alarm-clock icon in the status bar.
 

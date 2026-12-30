@@ -15,6 +15,7 @@ import androidx.core.app.NotificationCompat.ProgressStyle
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.IconCompat
+import com.example.check_in.ui.theme.DarkStatus
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -48,6 +49,8 @@ object Notifications {
         @DrawableRes val icon: Int,
         val chip: String,
         val progress: ProgressStyle,
+        /** The same button as on the alarm, when there is something to do now. */
+        val answer: Answer?,
         /** Offers a "Day off" button that skips this date's reminders. */
         val dayOffDate: LocalDate? = null,
     )
@@ -70,18 +73,37 @@ object Notifications {
     /** Whether one of the countdown notifications is up for this phase. */
     fun isShown(phase: Phase) = phase is Phase.AwaitingCheckIn || phase is Phase.CheckOutDue
 
-    /** What an alarm for this phase says: the same words as its notification. */
-    fun alarmText(
-        context: Context,
-        phase: Phase,
-        now: LocalDateTime,
-        next: LocalDateTime?,
-        times: ReminderTimes,
-    ): AlarmText? = when (phase) {
-        is Phase.AwaitingCheckIn -> checkInLook(context, phase, now, next, times)
-        is Phase.CheckOutDue -> checkOutLook(context, phase, now, next, times)
-        else -> null
-    }?.let { AlarmText(it.title, it.text) }
+    /** What an alarm for this phase says, in as few words as possible, and what its button offers. */
+    fun alarmText(phase: Phase, now: LocalDateTime, next: LocalDateTime?): AlarmText? {
+        val note = next?.takeIf { it < now.plusHours(3) }?.let { "Next reminder ${formatTime(it)}" }
+        return when (phase) {
+            is Phase.AwaitingCheckIn -> {
+                val time = now.toLocalTime()
+                AlarmText(
+                    if (now < phase.deadline) "Time to check in" else "You haven't checked in",
+                    (if (now < phase.deadline) "Closes at " else "Check-in closed at ") + formatTime(phase.deadline),
+                    if (time >= LocalTime.of(9, 45)) DarkStatus.late else if (time >= LocalTime.of(9, 0)) DarkStatus.soon else DarkStatus.calm,
+                    Answer.CHECK_IN, note,
+                )
+            }
+            is Phase.CheckOutDue -> {
+                val latest = "Latest checkout ${formatTime(phase.latest)}"
+                when {
+                    now >= phase.latest -> AlarmText("Past latest checkout", latest, DarkStatus.late, Answer.CHECK_OUT, note)
+                    now >= phase.due -> AlarmText("Time to check out", latest, DarkStatus.late, Answer.CHECK_OUT, note)
+                    // Too soon to check out: that would be leaving early
+                    else -> AlarmText("Check out at ${formatTime(phase.due)}", latest, DarkStatus.soon, note = note)
+                }
+            }
+            else -> null
+        }
+    }
+
+    /** While an alarm rings, its own notification stands in for the countdown. */
+    fun hide(context: Context) {
+        NotificationManagerCompat.from(context).cancel(ID_CHECK_IN)
+        NotificationManagerCompat.from(context).cancel(ID_CHECK_OUT)
+    }
 
     fun show(
         context: Context,
@@ -89,17 +111,18 @@ object Notifications {
         now: LocalDateTime,
         next: LocalDateTime?,
         alert: Boolean,
+        afterAlarm: Boolean,
         times: ReminderTimes,
     ) {
         val manager = NotificationManagerCompat.from(context)
         when (phase) {
             is Phase.AwaitingCheckIn -> {
                 manager.cancel(ID_CHECK_OUT)
-                post(context, ID_CHECK_IN, alert, checkInLook(context, phase, now, next, times))
+                post(context, ID_CHECK_IN, alert, afterAlarm, checkInLook(context, phase, now, next, times))
             }
             is Phase.CheckOutDue -> {
                 manager.cancel(ID_CHECK_IN)
-                post(context, ID_CHECK_OUT, alert, checkOutLook(context, phase, now, next, times))
+                post(context, ID_CHECK_OUT, alert, afterAlarm, checkOutLook(context, phase, now, next, times))
             }
             else -> {
                 manager.cancel(ID_CHECK_IN)
@@ -149,7 +172,7 @@ object Notifications {
         return Look(
             title = if (late) "You haven't checked in" else "Time to check in",
             text = when {
-                late -> "Check-in closed at $closes. Tap to register your time."
+                late -> "Check-in closed at $closes"
                 next != null && next < phase.deadline -> "Closes at $closes · next reminder ${formatTime(next)}"
                 else -> "Closes at $closes · last reminder"
             },
@@ -158,6 +181,7 @@ object Notifications {
             icon = R.drawable.ic_check_in,
             chip = "Check in",
             progress = progress,
+            answer = Answer.CHECK_IN,
             dayOffDate = day,
         )
     }
@@ -200,12 +224,11 @@ object Notifications {
         return Look(
             title = when {
                 pastLatest -> "Past latest checkout"
-                pastDue -> "Check out now"
+                pastDue -> "Time to check out"
                 else -> "Check out at $due"
             },
             text = when {
-                pastLatest -> "The latest checkout was $latest. Tap to register your checkout."
-                pastDue -> "Latest checkout $latest. Tap to register."
+                pastDue -> "Latest checkout $latest"
                 next != null && next <= phase.due -> "Latest $latest · next reminder ${formatTime(next)}"
                 else -> "Latest checkout $latest"
             },
@@ -215,12 +238,13 @@ object Notifications {
             icon = R.drawable.ic_check_out,
             chip = "Check out",
             progress = progress,
+            answer = if (pastDue) Answer.CHECK_OUT else null, // before that it would be leaving early
         )
     }
 
     private fun minutes(from: LocalDateTime, to: LocalDateTime) = Duration.between(from, to).toMinutes().toInt()
 
-    private fun post(context: Context, id: Int, alert: Boolean, look: Look) {
+    private fun post(context: Context, id: Int, alert: Boolean, afterAlarm: Boolean, look: Look) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
             != PackageManager.PERMISSION_GRANTED
@@ -242,7 +266,8 @@ object Notifications {
         // is, at the top of the shade; only a re-post after a swipe or a reboot goes quiet.
         val showing = context.getSystemService(NotificationManager::class.java)
             .activeNotifications.firstOrNull { it.id == id }?.notification?.channelId
-        val channel = if (alert) CHANNEL_ALERT else showing ?: CHANNEL_QUIET
+        // After an alarm it has rung too: same place, where the lock screen also shows it.
+        val channel = if (alert || afterAlarm) CHANNEL_ALERT else showing ?: CHANNEL_QUIET
         val builder = NotificationCompat.Builder(context, channel)
             .setSmallIcon(look.icon)
             .setColor(look.color)
@@ -258,6 +283,7 @@ object Notifications {
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(!alert)
+            .setSilent(afterAlarm)
             // Live countdown in the header; goes negative once the time has passed.
             .setWhen(Reminders.toMillis(look.countdownTo))
             .setShowWhen(true)
@@ -265,6 +291,7 @@ object Notifications {
             .setChronometerCountDown(true)
             .setContentIntent(open)
             .setDeleteIntent(dismissed)
+        look.answer?.let { builder.addAction(it.icon, it.label, it.pending(context)) }
         look.dayOffDate?.let { date ->
             val skip = PendingIntent.getBroadcast(
                 context, 10 + id,

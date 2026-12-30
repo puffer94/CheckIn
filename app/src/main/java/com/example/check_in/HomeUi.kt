@@ -45,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
@@ -461,93 +462,112 @@ internal fun NextReminderChip(next: LocalDateTime?, now: LocalDateTime) {
 
 // ---------------------------------------------------------------- warnings
 
-/** Things that would stop reminders from arriving on time. */
+/**
+ * Without these there are no reminders at all, so they stay first on the screen until they're fixed.
+ * If nothing is missing, there may be a [Tip] instead.
+ */
 @Composable
-internal fun SetupWarnings(context: Context, resumeTick: Int, notifications: Boolean, battery: Boolean) {
+internal fun SetupCards(context: Context, resumeTick: Int, notifications: Boolean, battery: Boolean) {
     val exact = remember(resumeTick) { Reminders.canScheduleExact(context) }
-    val alarm = remember(resumeTick) { ReminderSettings(context).anyAlarm() }
-    val muted = alarm && remember(resumeTick) {
-        context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM) == 0
-    }
-    val manager = remember { context.getSystemService(NotificationManager::class.java) }
-    val alarmBlocked = alarm && notifications && remember(resumeTick) {
-        manager.getNotificationChannel(AlarmService.CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
-    }
-    val noFullScreen = alarm && remember(resumeTick) {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !manager.canUseFullScreenIntent()
-    }
-    if (notifications && exact && battery && !muted && !alarmBlocked && !noFullScreen) return
+    if (notifications && exact) return SetupTip(context, resumeTick, battery)
 
-    Card(
-        Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(R.drawable.ic_warning, MaterialTheme.colorScheme.error)
-                Spacer(Modifier.width(12.dp))
-                Text(
-                    "Reminders may not arrive or ring",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+    SetupCard("CheckIn can't remind you yet", R.drawable.ic_warning, Status.colors.soon) {
+        if (!notifications) {
+            Problem("Its notifications are turned off, and those are the reminders.", "Turn on notifications") {
+                context.startActivity(
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
                 )
             }
-            if (!notifications) {
-                Problem("Notifications are turned off for CheckIn.", "Turn on notifications") {
-                    context.startActivity(
-                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
-                    )
-                }
+        }
+        if (!exact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Problem("It isn't allowed to set alarms, so reminders would come late.", "Allow alarms") {
+                context.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")),
+                )
             }
-            if (!exact && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                Problem("Exact alarms aren't allowed, so reminders can be late.", "Allow alarms") {
-                    context.startActivity(
-                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${context.packageName}")),
-                    )
-                }
+        }
+    }
+}
+
+/** Advice that helps on some phones. Reminders work without it, so "Not now" is respected for good. */
+private enum class Tip(val title: String, val text: String, val action: String) {
+    ALARM_OFF("The alarm is turned off", "In your phone's settings. Alarms come as normal notifications instead.", "Turn it on"),
+    LOCK_SCREEN(
+        "Show the alarm on your lock screen?",
+        "Your phone blocks this for now. You would hear the alarm, but only see a small notification.",
+        "Show it on the lock screen",
+    ),
+    VOLUME("Your alarm volume is at zero", "Alarms will only vibrate.", "Open sound settings"),
+    BATTERY(
+        "Does your phone put apps to sleep?",
+        "Optional. Reminders normally come on time, but some phones stop apps to save battery. " +
+            "Setting CheckIn to Unrestricted prevents that.",
+        "Open battery settings",
+    ),
+}
+
+@Composable
+private fun SetupTip(context: Context, resumeTick: Int, battery: Boolean) {
+    var turnedDown by rememberSaveable { mutableStateOf(false) } // don't follow up with the next one
+    val tip = remember(resumeTick) {
+        val settings = ReminderSettings(context)
+        val alarm = settings.anyAlarm()
+        val silent = context.getSystemService(AudioManager::class.java).getStreamVolume(AudioManager.STREAM_ALARM) == 0
+        val off = context.getSystemService(NotificationManager::class.java)
+            .getNotificationChannel(AlarmService.CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+        Tip.entries.firstOrNull {
+            !settings.isHidden(it.name) && when (it) {
+                Tip.ALARM_OFF -> alarm && off
+                Tip.LOCK_SCREEN -> alarm && !AlarmService.canShowOverLockScreen(context)
+                Tip.VOLUME -> alarm && silent
+                Tip.BATTERY -> !battery
             }
-            if (muted) {
-                Problem("The alarm volume is at zero, so reminders only vibrate.", "Open sound settings") {
-                    context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
-                }
-            }
-            if (alarmBlocked) {
-                Problem("The Alarm notifications are turned off, so reminders can't ring like an alarm.", "Turn on Alarm") {
-                    context.startActivity(
+        }
+    }
+    if (tip == null || turnedDown) return
+    SetupCard(tip.title, R.drawable.ic_info, Status.colors.calm) {
+        Text(tip.text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                when (tip) {
+                    Tip.ALARM_OFF -> context.startActivity(
                         Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
                             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                             .putExtra(Settings.EXTRA_CHANNEL_ID, AlarmService.CHANNEL),
                     )
+                    Tip.LOCK_SCREEN -> AlarmService.openLockScreenSetting(context)
+                    Tip.VOLUME -> context.startActivity(Intent(Settings.ACTION_SOUND_SETTINGS))
+                    Tip.BATTERY -> context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
                 }
+            }) { Text(tip.action) }
+            TextButton(onClick = { ReminderSettings(context).hide(tip.name); turnedDown = true }) { Text("Not now") }
+        }
+    }
+}
+
+@Composable
+private fun SetupCard(title: String, @DrawableRes icon: Int, color: Color, content: @Composable () -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(icon, color)
+                Spacer(Modifier.width(12.dp))
+                Text(title, style = MaterialTheme.typography.titleMedium)
             }
-            if (noFullScreen && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                Problem("The alarm can't open over the lock screen.", "Allow full screen") {
-                    context.startActivity(
-                        Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${context.packageName}")),
-                    )
-                }
-            }
-            if (!battery) {
-                Problem("Battery optimisation can delay reminders. Set CheckIn to Unrestricted.", "Open battery settings") {
-                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                }
-            }
+            content()
         }
     }
 }
 
 @Composable
 private fun Problem(text: String, action: String, onClick: () -> Unit) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer)
-    FilledTonalButton(
-        onClick = onClick,
-        colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.14f),
-            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        ),
-    ) { Text(action) }
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Button(onClick = onClick) { Text(action) }
 }
 
 // ---------------------------------------------------------------- days off
@@ -608,7 +628,7 @@ internal fun nextWorkday(date: LocalDate): LocalDate =
 // ---------------------------------------------------------------- history
 
 @Composable
-internal fun HistoryCard(records: List<DayRecord>) {
+internal fun HistoryCard(records: List<DayRecord>, onShift: LocalDate?, onAddCheckOut: (DayRecord) -> Unit) {
     val shown = minOf(records.size, 14)
     SectionCard("History", R.drawable.ic_history, subtitle = if (shown == 1) "Last day" else "Last $shown days") {
         records.take(14).forEachIndexed { i, r ->
@@ -633,8 +653,11 @@ internal fun HistoryCard(records: List<DayRecord>) {
                         )
                         if (r.checkIn != null && r.checkOut != null) {
                             Tag(formatHours(Duration.between(r.checkIn, r.checkOut)), Status.colors.work)
+                        } else if (r.date == onShift) {
+                            Tag("On shift", Status.colors.work)
                         } else if (r.checkIn != null) {
-                            Tag("No checkout", Status.colors.soon)
+                            // Forgotten: it can still be entered, whenever the user notices
+                            TextButton(onClick = { onAddCheckOut(r) }) { Text("Add checkout") }
                         }
                     }
                 }

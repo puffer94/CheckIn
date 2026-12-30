@@ -40,7 +40,7 @@ import kotlin.concurrent.thread
 private fun mapCache(context: Context) = File(context.cacheDir, "osm")
 
 private fun configureMap(context: Context) = Configuration.getInstance().run {
-    userAgentValue = "CheckIn/1.3 (https://github.com/puffer94/CheckIn)"
+    userAgentValue = "CheckIn/1.4 (https://github.com/puffer94/CheckIn)"
     osmdroidBasePath = mapCache(context)
     osmdroidTileCache = File(osmdroidBasePath, "tiles")
 }
