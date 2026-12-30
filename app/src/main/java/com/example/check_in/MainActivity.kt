@@ -147,12 +147,15 @@ private fun batteryUnrestricted(context: Context) =
 /** Registered times are whole minutes, so reminders land on the minute shown on screen. */
 private fun thisMinute(): LocalDateTime = LocalDateTime.now().truncatedTo(ChronoUnit.MINUTES)
 
-internal fun pickTime(context: Context, initial: LocalTime, onPicked: (LocalTime) -> Unit) {
+internal fun pickTime(context: Context, initial: LocalTime, question: String? = null, onPicked: (LocalTime) -> Unit) {
     TimePickerDialog(
         context,
         { _, hour, minute -> onPicked(LocalTime.of(hour, minute)) },
         initial.hour, initial.minute, DateFormat.is24HourFormat(context),
-    ).show()
+    ).apply {
+        // As a message, because the clock's theme hides titles.
+        if (question != null) setMessage(question)
+    }.show()
 }
 
 @Composable
@@ -225,18 +228,15 @@ fun CheckInScreen(resumeTick: Int, onOpenReminders: () -> Unit, modifier: Modifi
         changed()
     }
 
-    /** Checkout picked as a time of day, on the shift's date or the next one if earlier. */
     fun pickCheckOut() {
         val shift = Schedule.openShift(LocalDateTime.now(), store::get) ?: return
-        pickTime(context, LocalTime.now()) { t ->
-            var at = shift.date.atTime(t)
-            if (at <= shift.checkIn) at = at.plusDays(1)
-            checkOutAt(at)
+        pickTime(context, LocalTime.now(), "When did you check out?") {
+            checkOutAt(Schedule.pickedCheckOut(shift.checkIn!!, it, LocalDateTime.now()))
         }
     }
 
     fun pickCheckIn(initial: LocalTime = LocalTime.now(), date: LocalDate = LocalDate.now()) =
-        pickTime(context, initial) { checkInAt(date.atTime(it)) }
+        pickTime(context, initial, "When did you check in?") { checkInAt(date.atTime(it)) }
 
     fun setDayOff(date: LocalDate, off: Boolean) {
         store.setDayOff(date, off)

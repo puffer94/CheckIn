@@ -157,6 +157,15 @@ object Schedule {
     fun canCheckInAt(at: LocalDateTime): Boolean = at >= earliestCheckIn(at.toLocalDate())
 
     /**
+     * A checkout picked as a time of day: on the check-in's date, or the next day if it is no later
+     * than the check-in and the shift has run past midnight.
+     */
+    fun pickedCheckOut(checkIn: LocalDateTime, picked: LocalTime, now: LocalDateTime): LocalDateTime {
+        val at = checkIn.toLocalDate().atTime(picked)
+        return if (at <= checkIn && now.toLocalDate() > checkIn.toLocalDate()) at.plusDays(1) else at
+    }
+
+    /**
      * The shift still waiting for a checkout: today's, or yesterday's if it ran past midnight.
      * An open shift from yesterday is given up once today's check-in opens.
      */
