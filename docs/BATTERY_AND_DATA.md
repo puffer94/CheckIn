@@ -3,6 +3,7 @@
 What CheckIn does when you aren't looking at it, with the evidence for each claim, so the app can be audited.
 
 - **Version checked:** v1.2, commit `801146e`, on 29 December 2026. Code links point to that exact commit. Check this page again when alarms, location, the map, permissions or libraries change.
+- **Changed in v1.3:** reminders can ring like an alarm clock, which adds a service and five permissions. See [Reminders that ring](#reminders-that-ring-from-v13).
 - **Nothing here was measured on a phone.** It comes from reading the code, the released APK and Android's documentation. [Measure it yourself](#measure-it-on-a-phone) shows how to get real figures.
 
 Each claim is marked with where it comes from:
@@ -43,6 +44,22 @@ Each claim is marked with where it comes from:
 | It is set as an alarm-clock alarm, which still fires on time while the phone is in deep sleep (Doze). | Code, Android | [`Reminders.kt` 77–82](https://github.com/puffer94/CheckIn/blob/801146eda58eeb8eaf683c0ff1be681b08f7289a/app/src/main/java/com/example/check_in/Reminders.kt#L77-L82), [Doze guide](https://developer.android.com/training/monitoring-device-state/doze-standby) |
 | If exact alarms aren't allowed, it uses a less precise alarm that may ring late. | Code, Android | [`Reminders.kt` 83–85](https://github.com/puffer94/CheckIn/blob/801146eda58eeb8eaf683c0ff1be681b08f7289a/app/src/main/java/com/example/check_in/Reminders.kt#L83-L85), [Doze guide](https://developer.android.com/training/monitoring-device-state/doze-standby) |
 | After a restart, an app update or a clock change, the app sets the alarm again. After a restart this normally happens once the phone is unlocked. | Code, Android | [`Reminders.kt` 115–124](https://github.com/puffer94/CheckIn/blob/801146eda58eeb8eaf683c0ff1be681b08f7289a/app/src/main/java/com/example/check_in/Reminders.kt#L115-L124) |
+
+## Reminders that ring (from v1.3)
+
+Version 1.3 can ring a reminder like an alarm clock. By default that is 9:45, 9:55, 5 minutes before checkout, the checkout time and 5 minutes after. These points come from the code in [`Alarm.kt`](../app/src/main/java/com/example/check_in/Alarm.kt), unless marked otherwise.
+
+- A service plays the sound, but only while an alarm rings. It ends when you press **Stop**, open CheckIn, or check in or out, and by itself after 1 minute. The rest of the time nothing runs in the background, as before.
+- While it rings, the app keeps the phone awake, for at most 65 seconds.
+- It uses the alarm sound and vibration at alarm volume, and turns the screen on. With the default times that is at most 5 alarms per workday, so the effect on the battery should be small (estimate).
+- The sound is played from the phone. Nothing is downloaded or sent.
+
+| New permission | Used for |
+|---|---|
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SYSTEM_EXEMPTED` | Playing the alarm while the app is closed |
+| `USE_FULL_SCREEN_INTENT` | Showing the alarm over the lock screen |
+| `VIBRATE` | Vibrating while it rings |
+| `WAKE_LOCK` | Keeping the phone awake while it rings |
 
 ## Closing the app
 

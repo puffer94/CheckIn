@@ -70,6 +70,19 @@ object Notifications {
     /** Whether one of the countdown notifications is up for this phase. */
     fun isShown(phase: Phase) = phase is Phase.AwaitingCheckIn || phase is Phase.CheckOutDue
 
+    /** What an alarm for this phase says: the same words as its notification. */
+    fun alarmText(
+        context: Context,
+        phase: Phase,
+        now: LocalDateTime,
+        next: LocalDateTime?,
+        times: ReminderTimes,
+    ): AlarmText? = when (phase) {
+        is Phase.AwaitingCheckIn -> checkInLook(context, phase, now, next, times)
+        is Phase.CheckOutDue -> checkOutLook(context, phase, now, next, times)
+        else -> null
+    }?.let { AlarmText(it.title, it.text) }
+
     fun show(
         context: Context,
         phase: Phase,

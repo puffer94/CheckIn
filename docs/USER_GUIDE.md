@@ -25,7 +25,7 @@ example workplace. Times follow the schedule from 28 December 2026.
 3. If a warning card appears on the home screen, follow it. Setting the battery use to
    *Unrestricted* helps reminders arrive on time.
 
-The badge and workplace features are optional. This guide is for version 1.2 or newer.
+The badge and workplace features are optional. This guide is for version 1.3 or newer.
 
 ## Check in
 
@@ -88,13 +88,27 @@ manager agreed, tick **I have permission to leave early**, then tap **Check out*
 
 The look varies with your Android version.
 
+### Reminders that ring
+
+<img src="images/alarm.png" width="270" alt="Alarm screen at 9:45 with a large Stop button and an Open CheckIn button">
+
+Early reminders are normal notifications. From 9:45, and from 5 minutes before checkout, CheckIn
+rings like an alarm clock: at alarm volume, even on vibrate or silent, and over the lock screen.
+
+Press **Stop**, open CheckIn, or check in or out to silence it. It stops by itself after 1 minute.
+While you are using the phone, it shows a banner with **Stop** instead.
+
 ## Change your reminders
 
-<img src="images/reminders.png" width="270" alt="Reminders screen with a switch for each reminder time">
+<img src="images/reminders.png" width="270" alt="Reminders screen with the alarm settings, and an alarm or notification button and a switch for each reminder">
 
 Tap the bell at the top of the home screen. Switch reminders on or off, remove them with ✕, or
 add your own. At least one check-in and one checkout reminder must stay on.
 **Reset to default** brings back the original times.
+
+Tap the **Alarm** or **Notification** button under a reminder to switch between them. A notification
+follows your phone's sound mode. **Sound** picks any alarm sound on your phone. **Test the alarm**
+rings after 10 seconds, so you can lock the phone and check it.
 
 ## Days off and history
 
