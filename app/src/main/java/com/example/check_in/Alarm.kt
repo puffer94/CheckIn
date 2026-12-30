@@ -78,8 +78,8 @@ class AlarmService : Service() {
         private const val ID = 3
         private const val TAG = "AlarmService"
 
-        /** Stops by itself after this, so a phone left on a desk doesn't ring all morning. */
-        const val MAX_RING_MS = 10 * 60_000L
+        /** Stops by itself after this, so a phone left on a desk doesn't disturb everyone. */
+        const val MAX_RING_MS = 60_000L
         private val VIBRATION = longArrayOf(0, 600, 600)
 
         /** The alarm that is ringing or about to, or null. The alarm screen closes when it clears. */

@@ -115,7 +115,7 @@ deletes the saved map images.
   early ones are notifications, and those from 9:45 and from the checkout time on are alarms.
   - *Alarm* plays the phone's alarm sound at alarm volume with vibration, even on vibrate or
     silent, and opens over the lock screen. It rings until you press Stop, open CheckIn or
-    check in or out, and gives up after 10 minutes. During a call it only vibrates.
+    check in or out, and stops by itself after 1 minute. During a call it only vibrates.
   - *Notification* sounds once (channel *Reminders*) and follows the phone's sound mode.
 - Refreshes in between are silent (channel *Pending check-in/out*).
 

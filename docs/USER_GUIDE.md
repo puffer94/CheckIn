@@ -87,7 +87,7 @@ manager agreed, tick **I have permission to leave early**, then tap **Check out*
 
 Early reminders are normal notifications. From 9:45, and from your checkout time on, CheckIn rings
 like an alarm clock: at alarm volume, even on vibrate or silent, and over the lock screen. Press **Stop**, open CheckIn, or check in or out to silence it.
-It stops by itself after 10 minutes.
+It stops by itself after 1 minute.
 
 The look varies with your Android version.
 
